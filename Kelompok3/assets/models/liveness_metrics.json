@@ -1,0 +1,49 @@
+{
+  "data": "datasets\\incoming\\data_aligned.csv",
+  "rows": 46,
+  "class_rows": {
+    "spoof": 9,
+    "live": 37
+  },
+  "subjects": 19,
+  "spoof_subjects": 5,
+  "spoof_source_videos": 5,
+  "attack_types": [
+    "replay"
+  ],
+  "split_subjects": {
+    "train": [
+      "S02",
+      "S04",
+      "S05",
+      "S06",
+      "S08",
+      "S10",
+      "S13",
+      "S14",
+      "S15",
+      "S16",
+      "S17"
+    ],
+    "validation": [
+      "S01",
+      "S09",
+      "S12",
+      "S20"
+    ],
+    "test": [
+      "S03",
+      "S07",
+      "S11",
+      "S21"
+    ]
+  },
+  "test_rows": 9,
+  "accuracy": 0.2222222222222222,
+  "FAR": 0.0,
+  "FRR": 1.0,
+  "threshold": 0.5,
+  "readiness": "pilot_only",
+  "input_preprocessing": "20 EAR samples; each sequence divided by its median",
+  "warning": "Metrics use a small pilot dataset and do not establish production readiness."
+}

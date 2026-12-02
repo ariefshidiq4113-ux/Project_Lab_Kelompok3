@@ -2,11 +2,11 @@
  * presensi.tsx
  * Flow 3 langkah: Sesi Valid → Liveness → Cocokkan Wajah
  * Masing-masing step memiliki UI & logika berbeda.
- * Saat ini tanpa kamera nyata — placeholder oval + tombol simulasi.
- * Integrasi expo-camera bisa ditambahkan nanti tanpa mengubah struktur step.
+ * Pratinjau kamera depan sudah nyata; deteksi kedip dan pencocokan wajah
+ * masih berupa simulasi dan belum boleh dipakai mencatat presensi produksi.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -19,6 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { HimaforHeader } from '@/components/himafor-header';
+import { FaceCamera } from '@/components/face-camera';
+import { useLivenessInference } from '@/services/liveness-inference';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const NAVY   = '#101477';
@@ -100,7 +102,15 @@ const stepStyles = StyleSheet.create({
 });
 
 // ─── Camera Oval ─────────────────────────────────────────────────────────────
-function CameraOval({ scanning }: { scanning: boolean }) {
+const ignoreEyeMeasurement = () => {};
+
+function CameraOval({
+  scanning,
+  onEyeAspectRatio = ignoreEyeMeasurement,
+}: {
+  scanning: boolean;
+  onEyeAspectRatio?: (value: number | null) => void;
+}) {
   const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -120,8 +130,8 @@ function CameraOval({ scanning }: { scanning: boolean }) {
   return (
     <View style={ovalStyles.wrapper}>
       <Animated.View style={[ovalStyles.oval, { transform: [{ scale: pulse }] }]}>
-        <Text style={ovalStyles.label}>Kamera depan</Text>
-        {scanning && <ActivityIndicator color={TEAL} style={{ marginTop: 8 }} />}
+        <FaceCamera onEyeAspectRatio={onEyeAspectRatio} />
+        {scanning && <ActivityIndicator color={TEAL} style={ovalStyles.indicator} />}
       </Animated.View>
     </View>
   );
@@ -134,8 +144,10 @@ const ovalStyles = StyleSheet.create({
     borderWidth: 2.5, borderColor: NAVY, borderStyle: 'dashed',
     backgroundColor: '#EEF2FF',
     alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
   },
   label: { fontSize: 14, color: MUTED },
+  indicator: { position: 'absolute', bottom: 20 },
 });
 
 // ─── STEP VIEWS ───────────────────────────────────────────────────────────────
@@ -160,27 +172,75 @@ function StepSesi({ onDone }: { onDone: () => void }) {
 }
 
 /** Step 2: deteksi liveness (kedip mata) */
-function StepLiveness({ onSuccess, onFail }: { onSuccess: () => void; onFail: () => void }) {
-  const [blinkCount, setBlinkCount] = useState(0);
-  const TARGET = 2;
+function StepLiveness() {
+  const { state: modelState, error: modelError, predict } = useLivenessInference();
+  const [samples, setSamples] = useState<number[]>([]);
+  const [eyeReady, setEyeReady] = useState(false);
+  const [latestEar, setLatestEar] = useState<number | null>(null);
+  const [prediction, setPrediction] = useState<{ liveProbability: number; isLive: boolean } | null>(null);
+  const [predictionError, setPredictionError] = useState<string | null>(null);
+  const [predicting, setPredicting] = useState(false);
+  const lastSampleAt = useRef(0);
+  const sampleCount = useRef(0);
+  const hadFace = useRef(false);
+  const predictionStarted = useRef(false);
+  const TARGET = 20;
 
-  const handleBlink = () => {
-    const next = blinkCount + 1;
-    setBlinkCount(next);
-    if (next >= TARGET) {
-      setTimeout(onSuccess, 400);
+  useEffect(() => {
+    if (samples.length !== TARGET || modelState !== 'ready' || predictionStarted.current) return;
+    predictionStarted.current = true;
+    let active = true;
+    setPredicting(true);
+    setPredictionError(null);
+    void predict(samples)
+      .then((result) => {
+        if (active) setPrediction(result);
+      })
+      .catch((error: unknown) => {
+        if (active) setPredictionError(error instanceof Error ? error.message : 'Prediksi liveness gagal.');
+      })
+      .finally(() => {
+        if (active) setPredicting(false);
+      });
+    return () => { active = false; };
+  }, [samples, modelState, predict]);
+
+  const handleEyeAspectRatio = useCallback((value: number | null) => {
+    if (value === null) {
+      setEyeReady(false);
+      if (hadFace.current) {
+        hadFace.current = false;
+        lastSampleAt.current = 0;
+        sampleCount.current = 0;
+        predictionStarted.current = false;
+        setSamples([]);
+        setLatestEar(null);
+        setPrediction(null);
+        setPredictionError(null);
+      }
+      return;
     }
-  };
+
+    hadFace.current = true;
+    setEyeReady(true);
+    const now = Date.now();
+    // 20 sampel selama sekitar 1,5 detik agar sesuai jendela training.
+    if (now - lastSampleAt.current < 79 || sampleCount.current >= TARGET) return;
+    lastSampleAt.current = now;
+    sampleCount.current += 1;
+    setLatestEar(value);
+    setSamples((current) => current.length < TARGET ? [...current, value] : current);
+  }, []);
 
   return (
     <View style={innerStyles.flex}>
-      <CameraOval scanning={blinkCount > 0 && blinkCount < TARGET} />
+      <CameraOval scanning={!eyeReady} onEyeAspectRatio={handleEyeAspectRatio} />
 
-      {/* Blink progress dots */}
-      <View style={innerStyles.dotsRow}>
-        {Array.from({ length: TARGET }).map((_, i) => (
-          <View key={i} style={[innerStyles.dot, i < blinkCount && innerStyles.dotFilled]} />
-        ))}
+      <Text style={innerStyles.measurement}>
+        {eyeReady ? `EAR ${latestEar?.toFixed(3)} · ${samples.length}/${TARGET} frame` : 'Mencari wajah dan kontur mata…'}
+      </Text>
+      <View style={innerStyles.progressTrack}>
+        <View style={[innerStyles.progressFill, { width: `${(samples.length / TARGET) * 100}%` }]} />
       </View>
 
       {/* Instruction card */}
@@ -189,21 +249,40 @@ function StepLiveness({ onSuccess, onFail }: { onSuccess: () => void; onFail: ()
           name={{ ios: 'eye', android: 'visibility', web: 'visibility' }}
           size={20} tintColor={NAVY}
         />
-        <Text style={innerStyles.instrText}>Kedipkan mata {TARGET} kali</Text>
+        <Text style={innerStyles.instrText}>Arahkan wajah ke kamera</Text>
       </View>
       <Text style={innerStyles.helper}>
-        Jangan gunakan foto atau layar. Wajah harus di dalam bingkai.
+        {modelState === 'loading' && 'Memuat model liveness…'}
+        {modelState === 'ready' && 'Model TFLite siap untuk demonstrasi inferensi.'}
+        {modelState === 'error' && `Model gagal dimuat: ${modelError ?? 'kesalahan tidak diketahui'}`}
+        {modelState === 'unsupported' && (modelError ?? 'Inferensi tidak tersedia pada platform ini.')}
       </Text>
-
-      {/* Simulate blink button — hapus & ganti kamera nyata jika sudah integrasi */}
-      <Pressable
-        onPress={handleBlink}
-        accessibilityRole="button"
-        style={({ pressed }) => [innerStyles.simBtn, pressed && { opacity: 0.75 }]}>
-        <Text style={innerStyles.simBtnText}>
-          Kedip ({blinkCount}/{TARGET})
-        </Text>
-      </Pressable>
+      {predicting && <Text style={innerStyles.measurement}>Menganalisis urutan EAR…</Text>}
+      {predictionError && <Text style={innerStyles.helper}>Prediksi gagal: {predictionError}</Text>}
+      {prediction && (
+        <View>
+          <Text style={innerStyles.measurement}>
+            Skor live: {(prediction.liveProbability * 100).toFixed(1)}% · model: {prediction.isLive ? 'LIVE' : 'SPOOF'}
+          </Text>
+          <Text style={innerStyles.helper}>
+            Hasil ini untuk demonstrasi model. Belum digunakan untuk meloloskan presensi karena uji dataset masih menunjukkan banyak penolakan wajah live.
+          </Text>
+          <Pressable
+            onPress={() => {
+              lastSampleAt.current = 0;
+              sampleCount.current = 0;
+              predictionStarted.current = false;
+              hadFace.current = false;
+              setSamples([]);
+              setPrediction(null);
+              setPredictionError(null);
+            }}
+            accessibilityRole="button"
+            style={[innerStyles.simBtn, innerStyles.simBtnPrimary]}>
+            <Text style={[innerStyles.simBtnText, { color: '#FFF' }]}>Ulangi analisis</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -258,9 +337,9 @@ const innerStyles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center' },
   statusBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 8 },
   statusText: { fontSize: 14, color: MUTED },
-  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 16 },
-  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: MUTED },
-  dotFilled: { backgroundColor: TEAL, borderColor: TEAL },
+  measurement: { marginBottom: 8, color: NAVY, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  progressTrack: { height: 7, borderRadius: 4, overflow: 'hidden', backgroundColor: BORDER, marginBottom: 16 },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: TEAL },
   instrCard: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     borderWidth: 1.5, borderColor: NAVY, borderRadius: 12,
@@ -322,10 +401,7 @@ export default function PresensiScreen() {
             <StepSesi onDone={() => goNext('sesi')} />
           )}
           {step === 'liveness' && (
-            <StepLiveness
-              onSuccess={() => goNext('liveness')}
-              onFail={handleFail}
-            />
+            <StepLiveness />
           )}
           {step === 'cocokkan' && (
             <StepCocokkan
