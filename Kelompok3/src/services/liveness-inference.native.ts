@@ -1,10 +1,27 @@
 import { useCallback } from 'react';
-import { useTensorflowModel } from 'react-native-fast-tflite';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { predictLiveness } from '@/services/liveness-model';
 import type { LivenessInference, LivenessPrediction } from '@/services/liveness-inference';
 import livenessModelAsset from '../../assets/models/liveness.tflite';
 
-export function useLivenessInference(): LivenessInference {
+const isExpoGo =
+  Constants.appOwnership === 'expo' ||
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+function useExpoGoLivenessInference(): LivenessInference {
+  return {
+    state: 'unsupported' as const,
+    error: 'Inferensi TFLite membutuhkan development build (tidak didukung di Expo Go).',
+    predict: async (_samples: number[]): Promise<LivenessPrediction> => {
+      throw new Error('Inferensi TFLite membutuhkan development build (tidak didukung di Expo Go).');
+    },
+  };
+}
+
+function useNativeLivenessInference(): LivenessInference {
+  // Lazy require agar react-native-fast-tflite / NitroModules tidak dijalankan di Expo Go
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useTensorflowModel } = require('react-native-fast-tflite');
   const plugin = useTensorflowModel(livenessModelAsset, []);
   const predict = useCallback(async (samples: number[]): Promise<LivenessPrediction> => {
     if (plugin.state !== 'loaded') {
@@ -19,3 +36,7 @@ export function useLivenessInference(): LivenessInference {
     predict,
   };
 }
+
+export const useLivenessInference: () => LivenessInference = isExpoGo
+  ? useExpoGoLivenessInference
+  : useNativeLivenessInference;
