@@ -223,60 +223,77 @@ export const memberController = {
       return reportError(res, error, "reset-face");
     }
   },
-};
 
-// Di member.controller.js
-const FaceTemplate = require('../models/FaceTemplate');
-const Member = require('../models/member.model');
+  async registerFace(req, res) {
+    try {
+      const { memberId, nim, isLive, embedding, modelVersion, consentAt, earSamples } = req.body;
 
-exports.registerFace = async (req, res) => {
-  try {
-    const { memberId, nim, livenessScore, isLive, earSamples } = req.body;
+      if (isLive !== true) {
+        return res.status(400).json({
+          success: false,
+          message: "Verifikasi liveness belum lolos (status bukan LIVE).",
+        });
+      }
 
-    if (!isLive) {
-      return res.status(400).json({
-        success: false,
-        message: 'Verifikasi liveness belum lolos (status bukan LIVE).',
-      });
-    }
+      const resolvedId = memberId || req.user?.id;
+      const filter =
+        resolvedId && validId(resolvedId)
+          ? { _id: resolvedId, aktif: { $ne: false } }
+          : typeof nim === "string" && nim.trim()
+          ? { nim: nim.trim(), aktif: { $ne: false } }
+          : null;
 
-    const filter = memberId ? { _id: memberId } : nim ? { nim } : null;
-    if (!filter) {
-      return res.status(400).json({
-        success: false,
-        message: 'Data anggota (memberId atau nim) tidak ditemukan.',
-      });
-    }
+      if (!filter) {
+        return res.status(400).json({
+          success: false,
+          message: "Data anggota (memberId atau nim) tidak valid.",
+        });
+      }
 
-    const member = await Member.findOne(filter);
-    if (!member) {
-      return res.status(404).json({
-        success: false,
-        message: 'Anggota tidak ditemukan.',
-      });
-    }
+      const member = await Member.findOne(filter);
+      if (!member) {
+        return res.status(404).json({
+          success: false,
+          message: "Anggota tidak ditemukan.",
+        });
+      }
 
-    const template = await FaceTemplate.findOneAndUpdate(
-      { memberId: member._id },
-      {
+      const embeddingSource = Array.isArray(embedding)
+        ? embedding
+        : Array.isArray(earSamples)
+        ? earSamples
+        : [];
+      const embeddingBuffer = Buffer.isBuffer(embedding)
+        ? embedding
+        : Buffer.from(new Float32Array(embeddingSource).buffer);
+
+      await FaceTemplate.updateMany(
+        { memberId: member._id, aktif: true },
+        { aktif: false },
+      );
+
+      const template = await FaceTemplate.create({
         memberId: member._id,
-        livenessScore: livenessScore ?? 0,
-        earSamples: Array.isArray(earSamples) ? earSamples : [],
-        isVerified: true,
-        updatedAt: new Date(),
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+        embedding: embeddingBuffer,
+        modelVersion:
+          typeof modelVersion === "string" && modelVersion.trim()
+            ? modelVersion.trim()
+            : "mobilefacenet-tflite-v1",
+        aktif: true,
+        consentAt: consentAt ? new Date(consentAt) : new Date(),
+      });
 
-    return res.status(200).json({
-      success: true,
-      message: 'Pendaftaran wajah berhasil disimpan.',
-      data: template,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || 'Gagal menyimpan pendaftaran wajah.',
-    });
-  }
+      return res.status(200).json({
+        success: true,
+        message: "Pendaftaran wajah berhasil disimpan.",
+        data: {
+          id: template._id.toString(),
+          memberId: member._id.toString(),
+          wajah: "terdaftar",
+        },
+      });
+    } catch (error) {
+      return reportError(res, error, "register-face");
+    }
+  },
 };
