@@ -57,8 +57,16 @@ export default function RegisterFaceScreen() {
     if (scanning) {
       const anim = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulse, { toValue: 1.03, duration: 700, useNativeDriver: true }),
-          Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+          Animated.timing(pulse, {
+            toValue: 1.03,
+            duration: 700,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulse, {
+            toValue: 1,
+            duration: 700,
+            useNativeDriver: true,
+          }),
         ]),
       );
       anim.start();
@@ -106,7 +114,9 @@ export default function RegisterFaceScreen() {
       .catch((err: unknown) => {
         if (active) {
           setFeedbackError(
-            err instanceof Error ? err.message : 'Gagal menjalankan analisis liveness.',
+            err instanceof Error
+              ? err.message
+              : 'Gagal menjalankan analisis liveness.',
           );
         }
       })
@@ -134,7 +144,10 @@ export default function RegisterFaceScreen() {
       hadFace.current = true;
       setEyeReady(true);
       const now = Date.now();
-      if (now - lastSampleAt.current < 79 || sampleCount.current >= TARGET_SAMPLES) {
+      if (
+        now - lastSampleAt.current < 79 ||
+        sampleCount.current >= TARGET_SAMPLES
+      ) {
         return;
       }
       lastSampleAt.current = now;
@@ -197,7 +210,11 @@ export default function RegisterFaceScreen() {
     }
   };
 
-  const canSubmit = Boolean(prediction?.isLive) && !predicting && !submitting;
+  const canSubmit =
+    modelState === 'ready' &&
+    Boolean(prediction?.isLive) &&
+    !predicting &&
+    !submitting;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -215,7 +232,11 @@ export default function RegisterFaceScreen() {
               accessibilityLabel="Kembali"
               style={({ pressed }) => pressed && { opacity: 0.6 }}>
               <SymbolView
-                name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+                name={{
+                  ios: 'chevron.left',
+                  android: 'arrow_back',
+                  web: 'arrow_back',
+                }}
                 size={22}
                 tintColor={NAVY}
               />
@@ -262,7 +283,8 @@ export default function RegisterFaceScreen() {
               tintColor={NAVY}
             />
             <Text style={styles.infoText}>
-              Posisikan wajah di dalam bingkai oval dan kedipkan mata secara natural.
+              Posisikan wajah di dalam bingkai oval dan kedipkan mata secara
+              natural.
             </Text>
           </View>
 
@@ -272,7 +294,8 @@ export default function RegisterFaceScreen() {
             {modelState === 'error' &&
               `Model gagal dimuat: ${modelError ?? 'kesalahan tidak diketahui'}`}
             {modelState === 'unsupported' &&
-              (modelError ?? 'Inferensi liveness tidak didukung di platform ini.')}
+              (modelError ??
+                'Inferensi liveness tidak didukung di platform ini.')}
           </Text>
 
           {predicting && (
@@ -282,8 +305,8 @@ export default function RegisterFaceScreen() {
           {prediction && (
             <View style={styles.resultBox}>
               <Text style={styles.measurement}>
-                Skor live: {(prediction.liveProbability * 100).toFixed(1)}% · Status:{' '}
-                {prediction.isLive ? 'LIVE (Lolos)' : 'SPOOF / Belum Lolos'}
+                Skor live: {(prediction.liveProbability * 100).toFixed(1)}% ·
+                Status: {prediction.isLive ? 'LIVE (Lolos)' : 'SPOOF / Belum Lolos'}
               </Text>
             </View>
           )}
@@ -334,7 +357,12 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, alignItems: 'center', backgroundColor: '#FFFFFF' },
   app: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: '#FFFFFF' },
   content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 32 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 6,
+  },
   pageTitle: { fontSize: 26, fontWeight: '800', color: NAVY },
   subtitle: { fontSize: 13, color: MUTED, marginBottom: 20, lineHeight: 18 },
   ovalWrapper: { alignItems: 'center', marginBottom: 18 },
@@ -377,7 +405,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 10,
   },
-  infoText: { fontSize: 13, fontWeight: '600', color: NAVY, flex: 1, lineHeight: 18 },
+  infoText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: NAVY,
+    flex: 1,
+    lineHeight: 18,
+  },
   helper: {
     fontSize: 12,
     color: MUTED,
