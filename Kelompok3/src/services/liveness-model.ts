@@ -37,5 +37,5 @@ export async function predictLiveness(model: TensorflowModel, earSequence: numbe
     throw new Error('Model tidak menghasilkan probabilitas liveness yang valid.');
   }
 
-  return { liveProbability: prediction, isLive: prediction >= 0.5 };
+  return { liveProbability: prediction, isLive: prediction >= 0.3};
 }

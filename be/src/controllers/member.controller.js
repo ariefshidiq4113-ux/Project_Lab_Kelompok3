@@ -223,4 +223,77 @@ export const memberController = {
       return reportError(res, error, "reset-face");
     }
   },
+
+  async registerFace(req, res) {
+    try {
+      const { memberId, nim, isLive, embedding, modelVersion, consentAt, earSamples } = req.body;
+
+      if (isLive !== true) {
+        return res.status(400).json({
+          success: false,
+          message: "Verifikasi liveness belum lolos (status bukan LIVE).",
+        });
+      }
+
+      const resolvedId = memberId || req.user?.id;
+      const filter =
+        resolvedId && validId(resolvedId)
+          ? { _id: resolvedId, aktif: { $ne: false } }
+          : typeof nim === "string" && nim.trim()
+          ? { nim: nim.trim(), aktif: { $ne: false } }
+          : null;
+
+      if (!filter) {
+        return res.status(400).json({
+          success: false,
+          message: "Data anggota (memberId atau nim) tidak valid.",
+        });
+      }
+
+      const member = await Member.findOne(filter);
+      if (!member) {
+        return res.status(404).json({
+          success: false,
+          message: "Anggota tidak ditemukan.",
+        });
+      }
+
+      const embeddingSource = Array.isArray(embedding)
+        ? embedding
+        : Array.isArray(earSamples)
+        ? earSamples
+        : [];
+      const embeddingBuffer = Buffer.isBuffer(embedding)
+        ? embedding
+        : Buffer.from(new Float32Array(embeddingSource).buffer);
+
+      await FaceTemplate.updateMany(
+        { memberId: member._id, aktif: true },
+        { aktif: false },
+      );
+
+      const template = await FaceTemplate.create({
+        memberId: member._id,
+        embedding: embeddingBuffer,
+        modelVersion:
+          typeof modelVersion === "string" && modelVersion.trim()
+            ? modelVersion.trim()
+            : "mobilefacenet-tflite-v1",
+        aktif: true,
+        consentAt: consentAt ? new Date(consentAt) : new Date(),
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Pendaftaran wajah berhasil disimpan.",
+        data: {
+          id: template._id.toString(),
+          memberId: member._id.toString(),
+          wajah: "terdaftar",
+        },
+      });
+    } catch (error) {
+      return reportError(res, error, "register-face");
+    }
+  },
 };

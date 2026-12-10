@@ -1,26 +1,31 @@
-/**
- * face-camera.tsx — Fallback untuk Expo Go
- *
- * react-native-vision-camera membutuhkan development build.
- * File ini dipakai saat berjalan di Expo Go.
- * File face-camera.native.tsx dipakai di development/production build.
- */
+import Constants from 'expo-constants';
 import { StyleSheet, Text, View } from 'react-native';
 
 type FaceCameraProps = {
   onEyeAspectRatio: (value: number | null) => void;
+  onSimulateSample: () => void;
 };
 
-export function FaceCamera({ onEyeAspectRatio: _ }: FaceCameraProps) {
-  return (
-    <View style={styles.container}>
-      <View style={styles.oval} />
-      <Text style={styles.text}>
-        Pratinjau kamera{'\n'}
-        (butuh development build)
-      </Text>
-    </View>
-  );
+const isExpoGo = Constants.executionEnvironment === 'storeClient';
+
+/** Select Expo Camera in Expo Go; load Vision Camera only in a custom native build. */
+export function FaceCamera(props: FaceCameraProps) {
+  if (isExpoGo) {
+    const { FaceCamera: ExpoGoFaceCamera } = require('./face-camera.expo-go') as typeof import('./face-camera.expo-go');
+    return <ExpoGoFaceCamera {...props} />;
+  }
+
+  try {
+    const { FaceCamera: NativeFaceCamera } = require('./face-camera.vision') as typeof import('./face-camera.vision');
+    return <NativeFaceCamera {...props} />;
+  } catch (error) {
+    console.error('[face-camera] Modul kamera native gagal dimuat.', error);
+    return (
+      <View style={styles.message}>
+        <Text style={styles.messageText}>Deteksi wajah memerlukan development build.</Text>
+      </View>
+    );
+  }
 }
 
 const styles = StyleSheet.create({

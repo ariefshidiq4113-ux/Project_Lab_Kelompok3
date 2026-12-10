@@ -3,9 +3,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type FaceCameraProps = {
   onEyeAspectRatio: (value: number | null) => void;
+  onSimulateSample: () => void;
 };
 
-export function FaceCamera({ onEyeAspectRatio: _onEyeAspectRatio }: FaceCameraProps) {
+export function FaceCamera({
+  onEyeAspectRatio: _onEyeAspectRatio,
+  onSimulateSample: _onSimulateSample,
+}: FaceCameraProps) {
   const [permission, requestPermission] = useCameraPermissions();
 
   if (!permission?.granted) {

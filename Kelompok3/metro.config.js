@@ -1,4 +1,4 @@
-const path = require("path");
+const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
@@ -18,14 +18,11 @@ const projectIosDir = new RegExp(
 
 const existingBlockList = config.resolver.blockList;
 config.resolver.assetExts = [...config.resolver.assetExts, "tflite"];
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 config.resolver.blockList = [
-  ...(Array.isArray(existingBlockList)
-    ? existingBlockList
-    : existingBlockList
-      ? [existingBlockList]
-      : []),
-  projectAndroidDir,
-  projectIosDir,
+  ...config.resolver.blockList,
+  new RegExp(`^${escapeRegExp(path.resolve(__dirname, "android"))}(?:[\\\\/].*)?$`),
+  new RegExp(`^${escapeRegExp(path.resolve(__dirname, "ios"))}(?:[\\\\/].*)?$`),
 ];
 
 const windConfig = withNativeWind(config, { input: "./src/global.css" });
