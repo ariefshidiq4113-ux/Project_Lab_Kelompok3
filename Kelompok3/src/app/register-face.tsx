@@ -222,6 +222,7 @@ export default function RegisterFaceScreen() {
         <HimaforHeader />
 
         <ScrollView
+          style={styles.scroll}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <View style={styles.titleRow}>
@@ -311,14 +312,27 @@ export default function RegisterFaceScreen() {
             </View>
           )}
 
-          {feedbackError && (
+          {feedbackError ? (
             <Text style={styles.errorText}>{feedbackError}</Text>
-          )}
+          ) : null}
 
-          {statusMessage && (
+          {statusMessage ? (
             <Text style={styles.successText}>{statusMessage}</Text>
-          )}
+          ) : null}
 
+          <Pressable
+            onPress={resetCapture}
+            disabled={submitting}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.resetLinkWrap,
+              pressed && { opacity: 0.7 },
+            ]}>
+            <Text style={styles.resetLinkText}>Ulangi Pindai Wajah</Text>
+          </Pressable>
+        </ScrollView>
+
+        <View style={styles.footer}>
           <Pressable
             onPress={handleSaveFaceRegistration}
             disabled={!canSubmit}
@@ -331,23 +345,10 @@ export default function RegisterFaceScreen() {
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryBtnText}>
-                Simpan Pendaftaran Wajah
-              </Text>
+              <Text style={styles.primaryBtnText}>Simpan</Text>
             )}
           </Pressable>
-
-          <Pressable
-            onPress={resetCapture}
-            disabled={submitting}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.secondaryBtn,
-              pressed && { opacity: 0.8 },
-            ]}>
-            <Text style={styles.secondaryBtnText}>Ulangi Pindai Wajah</Text>
-          </Pressable>
-        </ScrollView>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -356,7 +357,8 @@ export default function RegisterFaceScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, alignItems: 'center', backgroundColor: '#FFFFFF' },
   app: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: '#FFFFFF' },
-  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 32 },
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -439,21 +441,32 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 12,
   },
+  resetLinkWrap: {
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  resetLinkText: {
+    color: NAVY,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    paddingTop: 8,
+    backgroundColor: '#FFFFFF',
+  },
   primaryBtn: {
     backgroundColor: NAVY,
-    borderRadius: 12,
-    paddingVertical: 15,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  secondaryBtn: {
-    borderWidth: 1.5,
-    borderColor: NAVY,
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: 14,
+    paddingVertical: 16,
     alignItems: 'center',
   },
-  secondaryBtnText: { color: NAVY, fontSize: 14, fontWeight: '700' },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
   btnDisabled: { opacity: 0.45 },
 });

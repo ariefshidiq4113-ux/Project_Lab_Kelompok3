@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Animated,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -83,7 +84,7 @@ function StepIndicator({ current }: { current: StepKey }) {
 }
 
 const stepStyles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: 28 },
+  row: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
   chipWrap: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   chip: {
     flexDirection: 'row',
@@ -123,9 +124,17 @@ function CameraOval({
     if (scanning) {
       const anim = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulse, { toValue: 1.04, duration: 700, useNativeDriver: true }),
-          Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-        ])
+          Animated.timing(pulse, {
+            toValue: 1.04,
+            duration: 700,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulse, {
+            toValue: 1,
+            duration: 700,
+            useNativeDriver: true,
+          }),
+        ]),
       );
       anim.start();
       return () => anim.stop();
@@ -135,19 +144,22 @@ function CameraOval({
 
   return (
     <View style={ovalStyles.wrapper}>
-      <Animated.View style={[ovalStyles.oval, { transform: [{ scale: pulse }] }]}>
+      <Animated.View
+        style={[ovalStyles.oval, { transform: [{ scale: pulse }] }]}>
         <FaceCamera
           onEyeAspectRatio={onEyeAspectRatio}
           onSimulateSample={onSimulateSample}
         />
-        {scanning && <ActivityIndicator color={TEAL} style={ovalStyles.indicator} />}
+        {scanning && (
+          <ActivityIndicator color={TEAL} style={ovalStyles.indicator} />
+        )}
       </Animated.View>
     </View>
   );
 }
 
 const ovalStyles = StyleSheet.create({
-  wrapper: { alignItems: 'center', marginBottom: 24 },
+  wrapper: { alignItems: 'center', marginBottom: 20 },
   oval: {
     width: 230,
     height: 280,
@@ -289,11 +301,26 @@ function StepLiveness({ onDone }: { onDone: () => void }) {
     [prediction?.isLive, resetLiveness],
   );
 
+  const handleSimulateSample = useCallback(() => {
+    if (prediction?.isLive || predicting) return;
+    setEyeReady(true);
+    setPredictionError(null);
+    setSamples((current) => {
+      if (current.length >= TARGET) return current;
+      const nextIdx = current.length + 1;
+      const mockEar = nextIdx % 5 === 0 ? 0.16 : 0.29;
+      setLatestEar(mockEar);
+      sampleCount.current = nextIdx;
+      return [...current, mockEar];
+    });
+  }, [prediction?.isLive, predicting]);
+
   return (
     <View style={innerStyles.flex}>
       <CameraOval
         scanning={!eyeReady || predicting}
         onEyeAspectRatio={handleEyeAspectRatio}
+        onSimulateSample={handleSimulateSample}
       />
 
       <Text style={innerStyles.measurement}>
@@ -367,14 +394,38 @@ function StepCocokkan({
   onFail: () => void;
 }) {
   const [matching, setMatching] = useState(false);
+  const [statusNote, setStatusNote] = useState(
+    'Posisikan wajah di dalam bingkai',
+  );
+  const startedRef = useRef(false);
+  const matchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCocokkan = () => {
+  const runMatching = useCallback(() => {
+    if (matchTimer.current) {
+      clearTimeout(matchTimer.current);
+      matchTimer.current = null;
+    }
     setMatching(true);
-    setTimeout(() => {
+    setStatusNote('Mencocokkan wajah dengan data terdaftar…');
+
+    // TODO: Ganti blok setTimeout ini dengan panggilan API pencocokan wajah ke backend
+    matchTimer.current = setTimeout(() => {
       setMatching(false);
-      onSuccess();
-    }, 2000);
-  };
+      onSuccess(); // ganti onFail() untuk menguji rute gagal
+    }, 1500);
+  }, [onFail, onSuccess]);
+
+  useEffect(() => {
+    if (!startedRef.current) {
+      startedRef.current = true;
+      runMatching();
+    }
+    return () => {
+      if (matchTimer.current) {
+        clearTimeout(matchTimer.current);
+      }
+    };
+  }, [runMatching]);
 
   return (
     <View style={innerStyles.flex}>
@@ -390,16 +441,14 @@ function StepCocokkan({
           size={20}
           tintColor={NAVY}
         />
-        <Text style={innerStyles.instrText}>
-          Posisikan wajah di dalam bingkai
-        </Text>
+        <Text style={innerStyles.instrText}>{statusNote}</Text>
       </View>
       <Text style={innerStyles.helper}>
         Pastikan pencahayaan cukup dan wajah terlihat jelas.
       </Text>
 
       <Pressable
-        onPress={handleCocokkan}
+        onPress={runMatching}
         disabled={matching}
         accessibilityRole="button"
         style={({ pressed }) => [
@@ -462,7 +511,7 @@ const innerStyles = StyleSheet.create({
     color: MUTED,
     textAlign: 'center',
     lineHeight: 18,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   simBtn: {
     borderWidth: 1.5,
@@ -485,15 +534,24 @@ export default function PresensiScreen() {
     if (from === 'liveness') setStep('cocokkan');
   }, []);
 
-  const handleSuccess = () => router.replace('/presensi-tercatat' as any);
-  const handleFail = () => router.replace('/presensi-ditolak' as any);
+  const handleSuccess = useCallback(
+    () => router.replace('/presensi-tercatat' as any),
+    [router],
+  );
+  const handleFail = useCallback(
+    () => router.replace('/presensi-ditolak' as any),
+    [router],
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.app}>
         <HimaforHeader />
 
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
           <View style={styles.titleRow}>
             <Pressable
               onPress={() => router.back()}
@@ -525,7 +583,7 @@ export default function PresensiScreen() {
           {step === 'cocokkan' && (
             <StepCocokkan onSuccess={handleSuccess} onFail={handleFail} />
           )}
-        </View>
+        </ScrollView>
 
         <View style={styles.footer}>
           <Pressable
@@ -544,7 +602,8 @@ export default function PresensiScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, alignItems: 'center', backgroundColor: '#FFFFFF' },
   app: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: '#FFFFFF' },
-  content: { flex: 1, paddingHorizontal: 20, paddingTop: 20 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12 },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
