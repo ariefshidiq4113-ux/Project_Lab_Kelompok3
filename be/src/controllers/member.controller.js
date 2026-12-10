@@ -224,3 +224,59 @@ export const memberController = {
     }
   },
 };
+
+// Di member.controller.js
+const FaceTemplate = require('../models/FaceTemplate');
+const Member = require('../models/member.model');
+
+exports.registerFace = async (req, res) => {
+  try {
+    const { memberId, nim, livenessScore, isLive, earSamples } = req.body;
+
+    if (!isLive) {
+      return res.status(400).json({
+        success: false,
+        message: 'Verifikasi liveness belum lolos (status bukan LIVE).',
+      });
+    }
+
+    const filter = memberId ? { _id: memberId } : nim ? { nim } : null;
+    if (!filter) {
+      return res.status(400).json({
+        success: false,
+        message: 'Data anggota (memberId atau nim) tidak ditemukan.',
+      });
+    }
+
+    const member = await Member.findOne(filter);
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: 'Anggota tidak ditemukan.',
+      });
+    }
+
+    const template = await FaceTemplate.findOneAndUpdate(
+      { memberId: member._id },
+      {
+        memberId: member._id,
+        livenessScore: livenessScore ?? 0,
+        earSamples: Array.isArray(earSamples) ? earSamples : [],
+        isVerified: true,
+        updatedAt: new Date(),
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Pendaftaran wajah berhasil disimpan.',
+      data: template,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Gagal menyimpan pendaftaran wajah.',
+    });
+  }
+};

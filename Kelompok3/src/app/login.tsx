@@ -18,8 +18,7 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { makeRedirectUri } from 'expo-auth-session';
+import Constants from 'expo-constants';
 import { login, saveSession } from '@/services/auth.service';
 import { API_BASE_URL } from '@/constants/api';
 
@@ -104,7 +103,7 @@ function getAppRedirectUri(): string {
   } catch {}
 
   // 4. Standalone APK build (kelompok3://)
-  return makeRedirectUri({ scheme: 'kelompok3' });
+  return Linking.createURL('', { scheme: 'kelompok3' });
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────

@@ -15,5 +15,6 @@ router.put("/:id", memberController.updateMember);
 router.delete("/:id", memberController.deleteMember);
 router.patch("/:id/toggle-status", memberController.toggleMemberStatus);
 router.patch("/:id/reset-face", memberController.resetFaceStatus);
+router.post('/face-register', authMiddleware, memberController.registerFace);
 
 export default router;

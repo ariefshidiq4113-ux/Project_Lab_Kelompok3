@@ -1,45 +1,31 @@
-import { useCallback } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import { Camera as FaceDetectorCamera, type Face } from 'react-native-vision-camera-face-detector';
-import { eyeAspectRatio } from '@/utils/eye-aspect-ratio';
+import Constants from 'expo-constants';
+import { StyleSheet, Text, View } from 'react-native';
 
 type FaceCameraProps = {
   onEyeAspectRatio: (value: number | null) => void;
+  onSimulateSample: () => void;
 };
 
-export function FaceCamera({ onEyeAspectRatio }: FaceCameraProps) {
-  const device = useCameraDevice('front');
-  const { hasPermission, requestPermission } = useCameraPermission();
+const isExpoGo = Constants.executionEnvironment === 'storeClient';
 
-  const handleFacesDetected = useCallback((faces: Face[]) => {
-    onEyeAspectRatio(faces.length === 1 ? eyeAspectRatio(faces[0].contours) : null);
-  }, [onEyeAspectRatio]);
+/** Select Expo Camera in Expo Go; load Vision Camera only in a custom native build. */
+export function FaceCamera(props: FaceCameraProps) {
+  if (isExpoGo) {
+    const { FaceCamera: ExpoGoFaceCamera } = require('./face-camera.expo-go') as typeof import('./face-camera.expo-go');
+    return <ExpoGoFaceCamera {...props} />;
+  }
 
-  if (!hasPermission) {
+  try {
+    const { FaceCamera: NativeFaceCamera } = require('./face-camera.vision') as typeof import('./face-camera.vision');
+    return <NativeFaceCamera {...props} />;
+  } catch (error) {
+    console.error('[face-camera] Modul kamera native gagal dimuat.', error);
     return (
-      <Pressable onPress={requestPermission} style={styles.message}>
-        <Text style={styles.messageText}>Izinkan akses kamera untuk mulai deteksi wajah.</Text>
-      </Pressable>
+      <View style={styles.message}>
+        <Text style={styles.messageText}>Deteksi wajah memerlukan development build.</Text>
+      </View>
     );
   }
-
-  if (!device) {
-    return <View style={styles.message}><Text style={styles.messageText}>Kamera depan tidak tersedia.</Text></View>;
-  }
-
-  return (
-    <FaceDetectorCamera
-      style={StyleSheet.absoluteFill}
-      device={device}
-      isActive
-      cameraFacing="front"
-      runContours
-      performanceMode="fast"
-      onFacesDetected={handleFacesDetected}
-      onError={(error) => console.warn('[face-camera]', error)}
-    />
-  );
 }
 
 const styles = StyleSheet.create({
