@@ -29,6 +29,26 @@ export function FaceCamera(props: FaceCameraProps) {
 }
 
 const styles = StyleSheet.create({
-  message: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  messageText: { color: '#7183A2', textAlign: 'center' },
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#EBF5FF',
+  },
+  oval: {
+    width: 220,
+    height: 260,
+    borderRadius: 110,
+    borderWidth: 2.5,
+    borderColor: '#60A5FA',
+    borderStyle: 'dashed',
+    backgroundColor: '#DBEAFE',
+    marginBottom: 16,
+  },
+  text: {
+    color: '#7183A2',
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
 });

@@ -2,6 +2,7 @@ import express from "express";
 import activityRouter from "./routes/activity.route.js";
 import attendanceRouter from "./routes/attendance.route.js";
 import authRouter from "./routes/auth.route.js";
+import faceRouter from "./routes/face.route.js";
 import memberRouter from "./routes/member.route.js";
 import presensiRouter from "./routes/presensi.route.js";
 import connectDb from "./services/db.js";
@@ -32,6 +33,7 @@ app.get("/", (_req, res) => res.json({ status: "ok", app: "HIMAFOR Attendance AP
 app.use("/auth", authRouter);
 app.use("/activities", activityRouter);
 app.use("/attendance", attendanceRouter);
+app.use("/face", faceRouter);
 app.use("/members", memberRouter);
 app.use("/presensi", presensiRouter);
 
