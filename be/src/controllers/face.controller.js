@@ -11,7 +11,7 @@
 import FaceTemplate from "../models/FaceTemplate.js";
 import Member from "../models/member.model.js";
 
-const SIMILARITY_THRESHOLD = 0.58;
+const SIMILARITY_THRESHOLD = 0.83;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
