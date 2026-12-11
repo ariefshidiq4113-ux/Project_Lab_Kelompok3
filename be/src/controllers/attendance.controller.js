@@ -316,7 +316,11 @@ export const attendanceController = {
           return {
             id: record._id.toString(),
             eventId: activity
-              ? { nama: activity.judul, tanggal: activity.tanggal.toISOString() }
+              ? {
+                  id: activity._id.toString(),
+                  nama: activity.judul,
+                  tanggal: activity.tanggal.toISOString(),
+                }
               : undefined,
             waktu: record.waktu.toISOString(),
             status: statusLabels[record.status] ?? "Tidak hadir",
