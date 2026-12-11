@@ -11,7 +11,7 @@
 import FaceTemplate from "../models/FaceTemplate.js";
 import Member from "../models/member.model.js";
 
-const SIMILARITY_THRESHOLD = 0.72;
+const SIMILARITY_THRESHOLD = 0.58;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -157,12 +157,12 @@ export const verifyFace = async (req, res) => {
     const matched = similarity >= SIMILARITY_THRESHOLD;
 
     if (!matched) {
-      return res.status(401).json({
+      return res.status(403).json({
         success: false,
         matched: false,
         similarity: Number(similarity.toFixed(4)),
         threshold: SIMILARITY_THRESHOLD,
-        message: "Wajah tidak cocok dengan data yang terdaftar.",
+        message: `Wajah tidak cocok (skor ${(similarity * 100).toFixed(1)}%, minimal ${(SIMILARITY_THRESHOLD * 100).toFixed(0)}%).`,
       });
     }
 
