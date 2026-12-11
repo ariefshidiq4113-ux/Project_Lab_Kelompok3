@@ -251,3 +251,14 @@ export const resetFace = async (req, res) => {
     return res.status(500).json({ message: "Terjadi kesalahan server." });
   }
 };
+
+const similarity = centeredCosineSimilarity(normStored, normProbe);
+    const distance = euclideanDistance(normStored, normProbe);
+
+    console.log("[FACE-MATCH-DEBUG]", {
+      memberId: String(memberId),
+      similarity: Number(similarity.toFixed(4)),
+      distance: Number(distance.toFixed(4)),
+      sampleStored: normStored.slice(0, 5).map((n) => Number(n.toFixed(4))),
+      sampleProbe: normProbe.slice(0, 5).map((n) => Number(n.toFixed(4))),
+    });
