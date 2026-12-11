@@ -1,6 +1,6 @@
 /**
  * register-face.tsx
- * Pendaftaran wajah anggota HIMAFOR dengan verifikasi liveness (EAR + TFLite).
+ * Pendaftaran wajah anggota HIMAFOR dengan verifikasi liveness + ekstraksi embedding wajah.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,14 +19,15 @@ import { SymbolView } from 'expo-symbols';
 import { HimaforHeader } from '@/components/himafor-header';
 import { FaceCamera } from '@/components/face-camera';
 import { useLivenessInference } from '@/services/liveness-inference';
-import { apiFetch } from '@/services/api';
-import { getMember, getToken } from '@/services/auth.service';
+import { apiFetch } from '@/constants/api';
+import { getToken } from '@/services/auth.service';
 
 const NAVY = '#101477';
 const TEAL = '#39BFB7';
 const MUTED = '#7183A2';
 const BORDER = '#DCE5F0';
 const TARGET_SAMPLES = 20;
+const TARGET_EMBEDDINGS = 5;
 
 interface LivenessResult {
   liveProbability: number;
@@ -38,6 +39,7 @@ export default function RegisterFaceScreen() {
   const { state: modelState, error: modelError, predict } = useLivenessInference();
 
   const [samples, setSamples] = useState<number[]>([]);
+  const [embeddings, setEmbeddings] = useState<number[][]>([]);
   const [eyeReady, setEyeReady] = useState(false);
   const [latestEar, setLatestEar] = useState<number | null>(null);
   const [prediction, setPrediction] = useState<LivenessResult | null>(null);
@@ -47,6 +49,7 @@ export default function RegisterFaceScreen() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const lastSampleAt = useRef(0);
+  const lastEmbeddingAt = useRef(0);
   const sampleCount = useRef(0);
   const hadFace = useRef(false);
   const predictionStarted = useRef(false);
@@ -77,10 +80,12 @@ export default function RegisterFaceScreen() {
 
   const resetCapture = useCallback(() => {
     lastSampleAt.current = 0;
+    lastEmbeddingAt.current = 0;
     sampleCount.current = 0;
     hadFace.current = false;
     predictionStarted.current = false;
     setSamples([]);
+    setEmbeddings([]);
     setLatestEar(null);
     setPrediction(null);
     setFeedbackError(null);
@@ -109,6 +114,10 @@ export default function RegisterFaceScreen() {
           setFeedbackError(
             'Wajah belum terdeteksi LIVE. Pastikan wajah asli terlihat jelas dan kedipkan mata, lalu ulangi.',
           );
+        } else if (embeddings.length === 0) {
+          setFeedbackError(
+            'Fitur geometri wajah belum tertangkap jelas. Hadapkan wajah lurus ke kamera lalu ulangi.',
+          );
         }
       })
       .catch((err: unknown) => {
@@ -127,7 +136,7 @@ export default function RegisterFaceScreen() {
     return () => {
       active = false;
     };
-  }, [samples, modelState, predict]);
+  }, [samples, modelState, predict, embeddings.length]);
 
   const handleEyeAspectRatio = useCallback(
     (value: number | null) => {
@@ -160,6 +169,21 @@ export default function RegisterFaceScreen() {
     [prediction, submitting, resetCapture],
   );
 
+  const handleFaceEmbedding = useCallback(
+  (vector: number[] | null) => {
+    if (!vector || submitting) return;
+    const now = Date.now();
+    if (now - lastEmbeddingAt.current < 220) return;
+    lastEmbeddingAt.current = now;
+
+    setEmbeddings((prev) => {
+      if (prev.length >= TARGET_EMBEDDINGS) return prev;
+      return [...prev, vector];
+    });
+  },
+  [submitting],
+);
+
   const handleSimulateSample = useCallback(() => {
     if (prediction || submitting) return;
     setEyeReady(true);
@@ -175,35 +199,43 @@ export default function RegisterFaceScreen() {
   }, [prediction, submitting]);
 
   const handleSaveFaceRegistration = async () => {
-    if (!prediction?.isLive || submitting) return;
+    if (!prediction?.isLive || embeddings.length === 0 || submitting) return;
     setSubmitting(true);
     setFeedbackError(null);
     setStatusMessage(null);
 
     try {
-      const [token, member] = await Promise.all([getToken(), getMember()]);
+      const token = await getToken();
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+      }
 
-      await apiFetch('/members/face-register', {
+      const response = await apiFetch('/face/register', {
         method: 'POST',
-        token,
-        body: {
-          memberId: member?.id,
-          nim: member?.nim,
-          livenessScore: prediction.liveProbability,
-          isLive: prediction.isLive,
-          earSamples: samples,
-          registeredAt: new Date().toISOString(),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({
+          embeddings,
+          modelVersion: 'mlkit-contour-128d-v1',
+        }),
       });
 
-      setStatusMessage('Pendaftaran wajah dengan liveness berhasil disimpan.');
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.message || 'Gagal menyimpan data biometrik wajah.');
+      }
+
+      setStatusMessage(
+        `Wajah berhasil didaftarkan (${embeddings.length} sampel vektor tersimpan).`,
+      );
       setTimeout(() => {
         router.replace('/beranda' as any);
       }, 900);
     } catch (err: any) {
       setFeedbackError(
-        err?.message ||
-          'Gagal menyimpan pendaftaran wajah ke server. Pastikan endpoint /members/face-register tersedia.',
+        err?.message || 'Gagal menyimpan pendaftaran wajah ke server.',
       );
     } finally {
       setSubmitting(false);
@@ -213,6 +245,7 @@ export default function RegisterFaceScreen() {
   const canSubmit =
     modelState === 'ready' &&
     Boolean(prediction?.isLive) &&
+    embeddings.length > 0 &&
     !predicting &&
     !submitting;
 
@@ -246,7 +279,7 @@ export default function RegisterFaceScreen() {
           </View>
 
           <Text style={styles.subtitle}>
-            Verifikasi keaslian wajah (liveness) sebelum mendaftarkan data wajah.
+            Verifikasi keaslian wajah (liveness) dan perekaman profil geometri wajah.
           </Text>
 
           <View style={styles.ovalWrapper}>
@@ -254,6 +287,7 @@ export default function RegisterFaceScreen() {
               style={[styles.oval, { transform: [{ scale: pulse }] }]}>
               <FaceCamera
                 onEyeAspectRatio={handleEyeAspectRatio}
+                onFaceEmbedding={handleFaceEmbedding}
                 onSimulateSample={handleSimulateSample}
               />
               {(predicting || submitting) && (
@@ -264,7 +298,7 @@ export default function RegisterFaceScreen() {
 
           <Text style={styles.measurement}>
             {eyeReady
-              ? `EAR ${latestEar?.toFixed(3)} · ${samples.length}/${TARGET_SAMPLES} frame`
+              ? `EAR ${latestEar?.toFixed(3)} · Frame ${samples.length}/${TARGET_SAMPLES} · Vektor ${embeddings.length}/${TARGET_EMBEDDINGS}`
               : 'Mencari wajah dan kontur mata…'}
           </Text>
 
@@ -284,14 +318,13 @@ export default function RegisterFaceScreen() {
               tintColor={NAVY}
             />
             <Text style={styles.infoText}>
-              Posisikan wajah di dalam bingkai oval dan kedipkan mata secara
-              natural.
+              Hadapkan wajah lurus ke kamera dalam bingkai oval dan kedipkan mata secara natural.
             </Text>
           </View>
 
           <Text style={styles.helper}>
             {modelState === 'loading' && 'Memuat model liveness…'}
-            {modelState === 'ready' && 'Model liveness siap digunakan.'}
+            {modelState === 'ready' && 'Model liveness & ekstraksi kontur siap digunakan.'}
             {modelState === 'error' &&
               `Model gagal dimuat: ${modelError ?? 'kesalahan tidak diketahui'}`}
             {modelState === 'unsupported' &&

@@ -7,18 +7,21 @@
  */
 
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HimaforHeader } from '@/components/himafor-header';
 
 export default function PresensiDitolakScreen() {
+  const router = useRouter();
+  const { reason } = useLocalSearchParams<{ reason?: string }>();
+
   return (
     <SafeAreaView className="flex-1 items-center bg-white">
       <View className="w-full max-w-[430px] flex-1 bg-white">
         <HimaforHeader />
-        
+
         <View className="flex-1 justify-center px-5">
           {/* Bagian Icon & Keterangan Error */}
           <View className="mb-8 items-center">
@@ -31,23 +34,23 @@ export default function PresensiDitolakScreen() {
               Presensi ditolak
             </Text>
             <Text className="text-center text-[14px] leading-[23px] text-muted">
-              Liveness tidak terdeteksi. Pastikan wajah terlihat jelas,
-              {'\n'}tanpa foto atau layar.
+              {reason ||
+                'Verifikasi wajah tidak cocok. Pastikan pencahayaan cukup dan wajah terlihat jelas.'}
             </Text>
           </View>
 
           {/* Tombol Aksi */}
           <View className="gap-[11px]">
-            {/* Tombol Coba Lagi: Mengembalikan pengguna ke halaman daftar kegiatan untuk scan ulang */}
+            {/* Tombol Coba Lagi */}
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.replace('/kegiatan')}
+              onPress={() => router.replace('/beranda')}
               className="h-[51px] flex-row items-center justify-center gap-[9px] rounded-xl bg-navy active:opacity-[0.78]">
               <Feather name="rotate-ccw" size={18} color="#FFFFFF" />
               <Text className="text-[14px] font-bold text-white">Coba lagi</Text>
             </Pressable>
 
-            {/* Tombol Hubungi Admin: Mengarahkan ke halaman profil/bantuan */}
+            {/* Tombol Hubungi Admin */}
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/profil')}
