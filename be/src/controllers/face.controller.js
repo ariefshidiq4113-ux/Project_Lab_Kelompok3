@@ -3,7 +3,7 @@
  *
  * Endpoint:
  *   POST   /face/register — simpan embedding wajah anggota (rata-rata sampel)
- *   POST   /face/verify   — cocokkan embedding wajah saat presensi (Cosine Similarity)
+ *   POST   /face/verify   — cocokkan embedding wajah saat presensi (Centered Cosine + Euclidean)
  *   GET    /face/status   — cek apakah anggota sudah punya template wajah aktif
  *   DELETE /face/reset    — hapus template wajah (admin atau diri sendiri)
  */
@@ -11,7 +11,8 @@
 import FaceTemplate from "../models/FaceTemplate.js";
 import Member from "../models/member.model.js";
 
-const SIMILARITY_THRESHOLD = 0.83;
+const SIMILARITY_THRESHOLD = 0.955;
+const MAX_EUCLIDEAN_DISTANCE = 0.28;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -41,18 +42,38 @@ function bufferToFloatArray(buf) {
   return Array.from(new Float32Array(arrayBuffer));
 }
 
-function cosineSimilarity(a, b) {
+function l2Normalize(vec) {
+  const norm = Math.sqrt(vec.reduce((acc, v) => acc + v * v, 0));
+  return norm === 0 ? vec : vec.map((v) => v / norm);
+}
+
+function centeredCosineSimilarity(a, b) {
   if (a.length !== b.length || a.length === 0) return 0;
+  const meanA = a.reduce((s, v) => s + v, 0) / a.length;
+  const meanB = b.reduce((s, v) => s + v, 0) / b.length;
+
   let dot = 0;
   let normA = 0;
   let normB = 0;
   for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    dot += da * db;
+    normA += da * da;
+    normB += db * db;
   }
   const denom = Math.sqrt(normA) * Math.sqrt(normB);
   return denom === 0 ? 0 : dot / denom;
+}
+
+function euclideanDistance(a, b) {
+  if (a.length !== b.length || a.length === 0) return Infinity;
+  let sumSq = 0;
+  for (let i = 0; i < a.length; i++) {
+    const diff = a[i] - b[i];
+    sumSq += diff * diff;
+  }
+  return Math.sqrt(sumSq);
 }
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
@@ -84,7 +105,7 @@ export const registerFace = async (req, res) => {
       return res.status(404).json({ message: "Anggota tidak ditemukan." });
     }
 
-    const averaged = averageEmbeddings(embeddings);
+    const averaged = l2Normalize(averageEmbeddings(embeddings));
     const embeddingBuffer = Buffer.from(new Float32Array(averaged).buffer);
 
     await FaceTemplate.deleteMany({ memberId });
@@ -153,16 +174,22 @@ export const verifyFace = async (req, res) => {
       });
     }
 
-    const similarity = cosineSimilarity(storedEmbedding, probe);
-    const matched = similarity >= SIMILARITY_THRESHOLD;
+    const normStored = l2Normalize(storedEmbedding);
+    const normProbe = l2Normalize(probe);
+
+    const similarity = centeredCosineSimilarity(normStored, normProbe);
+    const distance = euclideanDistance(normStored, normProbe);
+    const matched =
+      similarity >= SIMILARITY_THRESHOLD && distance <= MAX_EUCLIDEAN_DISTANCE;
 
     if (!matched) {
       return res.status(403).json({
         success: false,
         matched: false,
         similarity: Number(similarity.toFixed(4)),
+        distance: Number(distance.toFixed(4)),
         threshold: SIMILARITY_THRESHOLD,
-        message: `Wajah tidak cocok (skor ${(similarity * 100).toFixed(1)}%, minimal ${(SIMILARITY_THRESHOLD * 100).toFixed(0)}%).`,
+        message: `Wajah tidak cocok (skor ${(similarity * 100).toFixed(1)}%, jarak ${distance.toFixed(3)}).`,
       });
     }
 
@@ -170,6 +197,7 @@ export const verifyFace = async (req, res) => {
       success: true,
       matched: true,
       similarity: Number(similarity.toFixed(4)),
+      distance: Number(distance.toFixed(4)),
       threshold: SIMILARITY_THRESHOLD,
       message: "Wajah terverifikasi cocok.",
     });

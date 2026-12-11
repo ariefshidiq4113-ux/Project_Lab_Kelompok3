@@ -25,7 +25,7 @@ function centroid(points?: Point2D[]): Point2D | null {
 
 /**
  * Mengekstrak vektor geometri wajah 128 dimensi dengan mengakses properti
- * JSI HostObject contours secara eksplisit (tanpa Object.keys).
+ * JSI HostObject contours secara eksplisit serta menambahkan rasio biometrik struktural.
  */
 function extractNormalizedContourEmbedding(face: Face): number[] | null {
   const c = face.contours as
@@ -82,10 +82,52 @@ function extractNormalizedContourEmbedding(face: Face): number[] | null {
   appendPoints(c.UPPER_LIP_TOP);
   appendPoints(c.LOWER_LIP_BOTTOM);
 
-  const ear = eyeAspectRatio(face.contours);
-  if (typeof ear === 'number') {
-    rawCoords.push(ear);
+  const dist2D = (a: Point2D | null, b: Point2D | null) =>
+    a && b ? Math.hypot(a.x - b.x, a.y - b.y) / eyeDist : 0;
+
+  const faceCenter = centroid(c.FACE);
+  const noseBridgeCenter = centroid(c.NOSE_BRIDGE);
+  const noseBottomCenter = centroid(c.NOSE_BOTTOM);
+  const upperLipCenter = centroid(c.UPPER_LIP_TOP);
+  const lowerLipCenter = centroid(c.LOWER_LIP_BOTTOM);
+  const leftBrowCenter = centroid(c.LEFT_EYEBROW_TOP);
+  const rightBrowCenter = centroid(c.RIGHT_EYEBROW_TOP);
+
+  let minFx = Infinity;
+  let maxFx = -Infinity;
+  let minFy = Infinity;
+  let maxFy = -Infinity;
+  if (c.FACE) {
+    for (const p of c.FACE) {
+      if (p.x < minFx) minFx = p.x;
+      if (p.x > maxFx) maxFx = p.x;
+      if (p.y < minFy) minFy = p.y;
+      if (p.y > maxFy) maxFy = p.y;
+    }
   }
+  const faceWidthRatio = isFinite(minFx) ? (maxFx - minFx) / eyeDist : 0;
+  const faceHeightRatio = isFinite(minFy) ? (maxFy - minFy) / eyeDist : 0;
+  const jawAspectRatio = faceHeightRatio > 0 ? faceWidthRatio / faceHeightRatio : 0;
+
+  // Rasio biometrik unik antar-individu (diberi bobot 2.5x agar dominan membedakan identitas)
+  const biometricRatios = [
+    faceWidthRatio,
+    faceHeightRatio,
+    jawAspectRatio,
+    dist2D(leftEyeCenter, leftBrowCenter),
+    dist2D(rightEyeCenter, rightBrowCenter),
+    dist2D(noseBridgeCenter, noseBottomCenter),
+    dist2D(noseBottomCenter, upperLipCenter),
+    dist2D(upperLipCenter, lowerLipCenter),
+    dist2D(leftEyeCenter, noseBottomCenter),
+    dist2D(rightEyeCenter, noseBottomCenter),
+    dist2D(leftEyeCenter, upperLipCenter),
+    dist2D(rightEyeCenter, upperLipCenter),
+    dist2D(faceCenter, noseBottomCenter),
+    dist2D(faceCenter, lowerLipCenter),
+  ].map((v) => v * 2.5);
+
+  rawCoords.push(...biometricRatios);
 
   if (rawCoords.length < 4) return null;
 
@@ -133,12 +175,6 @@ export function FaceCamera({
       onEyeAspectRatio(ear);
 
       const emb = extractNormalizedContourEmbedding(face);
-      console.log('[DEBUG-FACE]', {
-        hasCallback: typeof onFaceEmbedding === 'function',
-        ear,
-        embLength: emb ? emb.length : null,
-      });
-
       if (onFaceEmbedding) {
         onFaceEmbedding(emb);
       }
