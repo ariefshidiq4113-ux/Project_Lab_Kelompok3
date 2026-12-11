@@ -114,26 +114,53 @@ export default function BerandaScreen() {
     }, [loadData]),
   );
 
-  const todayActivity = useMemo(() => {
+ const todayActivity = useMemo(() => {
     if (!activities.length) return null;
 
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+    const isSameDay = (dateStr: string) => {
+      const d = new Date(dateStr);
+      return (
+        !Number.isNaN(d.getTime()) &&
+        d.getUTCFullYear() === today.getFullYear() &&
+        d.getUTCMonth() === today.getMonth() &&
+        d.getUTCDate() === today.getDate()
+      );
+    };
+
     return (
-      activities.find((activity) => activity.status === 'dibuka') ||
-      activities.find((activity) => {
-        const date = new Date(activity.tanggal);
-        return (
-          date.getFullYear() === today.getFullYear() &&
-          date.getMonth() === today.getMonth() &&
-          date.getDate() === today.getDate()
-        );
-      }) ||
-      activities.find((activity) => new Date(activity.tanggal) >= now) ||
+      activities.find((a) => a.status === 'dibuka' && isSameDay(a.tanggal)) ||
+      activities.find((a) => isSameDay(a.tanggal)) ||
+      activities.find((a) => a.status === 'dibuka') ||
+      activities.find((a) => new Date(a.tanggal) >= today) ||
       activities[0]
     );
   }, [activities]);
+
+  const upcomingActivities = useMemo(() => {
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+    return activities
+      .filter((activity) => {
+        if (activity.id === todayActivity?.id) return false;
+        if (activity.status === 'selesai') return false;
+
+        const actDate = new Date(activity.tanggal);
+        if (Number.isNaN(actDate.getTime())) return false;
+
+        const normalizedActDate = new Date(
+          actDate.getUTCFullYear(),
+          actDate.getUTCMonth(),
+          actDate.getUTCDate(),
+        );
+        return normalizedActDate >= tomorrow;
+      })
+      .sort((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
+      .slice(0, 2);
+  }, [activities, todayActivity]);
 
   const alreadyAttendedToday = useMemo(() => {
     if (!todayActivity || !myHistory.length) return false;
@@ -149,11 +176,6 @@ export default function BerandaScreen() {
       );
     });
   }, [todayActivity, myHistory]);
-
-  const upcomingActivities = useMemo(() => {
-    const list = activities.filter((activity) => activity.id !== todayActivity?.id);
-    return list.slice(0, 2);
-  }, [activities, todayActivity]);
 
   const handlePressPresensi = () => {
     if (!todayActivity || alreadyAttendedToday) return;
@@ -456,14 +478,14 @@ const styles = StyleSheet.create({
     minHeight: 80,
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'stretch',
     gap: 14,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
+    padding: 17,
     marginHorizontal: 20,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 16,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
   },
   calendarTile: {
