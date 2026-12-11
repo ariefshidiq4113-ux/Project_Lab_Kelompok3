@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { clearSession } from '@/services/auth.service';
 
 export function HimaforHeader({
   role,
@@ -10,15 +11,42 @@ export function HimaforHeader({
   role?: string;
   showNotifications?: boolean;
 }) {
+  const logout = async () => {
+    try {
+      await clearSession();
+    } catch (error) {
+      console.warn('Gagal menghapus sesi saat logout.', error);
+    }
+    router.replace('/login');
+  };
+
   return (
     <View style={styles.header}>
-      <Image
-        source={require('@/assets/images/himafor-logo.png')}
-        style={styles.logo}
-        contentFit="contain"
-        accessibilityLabel="Logo HIMAFOR"
-      />
-      <Text style={styles.brand}>HIMAFOR</Text>
+      {role === 'Admin' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Keluar dari akun admin"
+          onPress={() => void logout()}
+          style={({ pressed }) => [styles.brandButton, pressed && styles.pressed]}>
+          <Image
+            source={require('@/assets/images/himafor-logo.png')}
+            style={styles.logo}
+            contentFit="contain"
+            accessibilityLabel="Logo HIMAFOR"
+          />
+          <Text style={styles.brand}>HIMAFOR</Text>
+        </Pressable>
+      ) : (
+        <>
+          <Image
+            source={require('@/assets/images/himafor-logo.png')}
+            style={styles.logo}
+            contentFit="contain"
+            accessibilityLabel="Logo HIMAFOR"
+          />
+          <Text style={styles.brand}>HIMAFOR</Text>
+        </>
+      )}
       {role ? (
         <View style={styles.roleBadge}>
           <Text style={styles.roleText}>{role}</Text>
@@ -68,6 +96,11 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.3,
+  },
+  brandButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   roleBadge: {
     marginLeft: 'auto',

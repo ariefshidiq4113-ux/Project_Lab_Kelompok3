@@ -1,54 +1,20 @@
-import Constants from 'expo-constants';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 
-type FaceCameraProps = {
+export type FaceCameraProps = {
   onEyeAspectRatio: (value: number | null) => void;
-  onSimulateSample: () => void;
+  onSimulateSample?: () => void;
+  onFaceEmbedding?: (vector: number[] | null) => void;
 };
 
-const isExpoGo = Constants.executionEnvironment === 'storeClient';
+const isExpoGo =
+  Platform.OS === 'web' ||
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-/** Select Expo Camera in Expo Go; load Vision Camera only in a custom native build. */
+const PlatformFaceCamera: React.ComponentType<FaceCameraProps> = isExpoGo
+  ? require('./face-camera.expo-go').FaceCamera
+  : require('./face-camera.vision').FaceCamera;
+
 export function FaceCamera(props: FaceCameraProps) {
-  if (isExpoGo) {
-    const { FaceCamera: ExpoGoFaceCamera } = require('./face-camera.expo-go') as typeof import('./face-camera.expo-go');
-    return <ExpoGoFaceCamera {...props} />;
-  }
-
-  try {
-    const { FaceCamera: NativeFaceCamera } = require('./face-camera.vision') as typeof import('./face-camera.vision');
-    return <NativeFaceCamera {...props} />;
-  } catch (error) {
-    console.error('[face-camera] Modul kamera native gagal dimuat.', error);
-    return (
-      <View style={styles.message}>
-        <Text style={styles.messageText}>Deteksi wajah memerlukan development build.</Text>
-      </View>
-    );
-  }
+  return <PlatformFaceCamera {...props} />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#EBF5FF',
-  },
-  oval: {
-    width: 220,
-    height: 260,
-    borderRadius: 110,
-    borderWidth: 2.5,
-    borderColor: '#60A5FA',
-    borderStyle: 'dashed',
-    backgroundColor: '#DBEAFE',
-    marginBottom: 16,
-  },
-  text: {
-    color: '#7183A2',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-});

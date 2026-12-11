@@ -1,6 +1,6 @@
 /**
  * presensi.tsx
- * Flow 3 langkah: Sesi Valid → Liveness → Cocokkan Wajah
+ * Flow 3 langkah: Sesi Valid → Liveness → Cocokkan Wajah & Simpan Kehadiran
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,11 +14,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { HimaforHeader } from '@/components/himafor-header';
 import { FaceCamera } from '@/components/face-camera';
 import { useLivenessInference } from '@/services/liveness-inference';
+import { apiFetch } from '@/constants/api';
+import { getMember, getToken } from '@/services/auth.service';
 
 const NAVY = '#101477';
 const TEAL = '#39BFB7';
@@ -113,10 +115,12 @@ function CameraOval({
   scanning,
   onEyeAspectRatio = ignoreEyeMeasurement,
   onSimulateSample = ignoreSimulateSample,
+  onFaceEmbedding,
 }: {
   scanning: boolean;
   onEyeAspectRatio?: (value: number | null) => void;
   onSimulateSample?: () => void;
+  onFaceEmbedding?: (vector: number[] | null) => void;
 }) {
   const [pulse] = useState(() => new Animated.Value(1));
 
@@ -149,6 +153,7 @@ function CameraOval({
         <FaceCamera
           onEyeAspectRatio={onEyeAspectRatio}
           onSimulateSample={onSimulateSample}
+          onFaceEmbedding={onFaceEmbedding}
         />
         {scanning && (
           <ActivityIndicator color={TEAL} style={ovalStyles.indicator} />
@@ -175,11 +180,74 @@ const ovalStyles = StyleSheet.create({
   indicator: { position: 'absolute', bottom: 20 },
 });
 
-function StepSesi({ onDone }: { onDone: () => void }) {
+function StepSesi({
+  eventId,
+  onDone,
+  onInvalid,
+}: {
+  eventId?: string;
+  onDone: () => void;
+  onInvalid: (reason: string) => void;
+}) {
   useEffect(() => {
-    const t = setTimeout(onDone, 1500);
-    return () => clearTimeout(t);
-  }, [onDone]);
+    let active = true;
+    const validateSession = async () => {
+      if (!eventId) {
+        onInvalid('ID kegiatan tidak ditemukan. Kembali ke beranda dan pilih kegiatan.');
+        return;
+      }
+
+      try {
+        const res = await apiFetch(`/attendance/session/${eventId}`);
+        const payload = await res.json();
+        if (!active) return;
+
+        if (!res.ok || !payload?.success) {
+          onInvalid(payload?.message || 'Gagal memeriksa sesi presensi.');
+          return;
+        }
+
+        if (!payload.session || payload.session.status !== 'dibuka') {
+          onInvalid('Sesi presensi belum dibuka oleh admin.');
+          return;
+        }
+
+        // Cek apakah user sudah pernah presensi pada kegiatan ini
+        const token = await getToken();
+        if (token) {
+          const histRes = await apiFetch('/attendance/my-history', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const histPayload = await histRes.json().catch(() => ({}));
+          if (!active) return;
+          if (histRes.ok && Array.isArray(histPayload?.data)) {
+            const alreadyDone = histPayload.data.some(
+              (item: any) =>
+                (item.status === 'Hadir' || item.status === 'Terlambat') &&
+                String(item.eventId?.id || '') === String(eventId),
+            );
+            if (alreadyDone) {
+              onInvalid('Anda sudah melakukan presensi pada kegiatan ini.');
+              return;
+            }
+          }
+        }
+
+        setTimeout(() => {
+          if (active) onDone();
+        }, 700);
+      } catch {
+        if (active) {
+          onInvalid('Tidak dapat terhubung ke server untuk validasi sesi.');
+        }
+      }
+    };
+
+    void validateSession();
+    return () => {
+      active = false;
+    };
+  }, [eventId, onDone, onInvalid]);
 
   return (
     <View style={innerStyles.center}>
@@ -387,49 +455,140 @@ function StepLiveness({ onDone }: { onDone: () => void }) {
 }
 
 function StepCocokkan({
+  eventId,
   onSuccess,
   onFail,
 }: {
+  eventId?: string;
   onSuccess: () => void;
-  onFail: () => void;
+  onFail: (reason?: string) => void;
 }) {
   const [matching, setMatching] = useState(false);
+  const [capturedEmbeddings, setCapturedEmbeddings] = useState<number[][]>([]);
   const [statusNote, setStatusNote] = useState(
-    'Posisikan wajah di dalam bingkai',
+    'Hadapkan wajah lurus ke kamera untuk pencocokan…',
   );
-  const startedRef = useRef(false);
-  const matchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const lastCaptureAt = useRef(0);
+  const submittedRef = useRef(false);
 
-  const runMatching = useCallback(() => {
-    if (matchTimer.current) {
-      clearTimeout(matchTimer.current);
-      matchTimer.current = null;
-    }
-    setMatching(true);
-    setStatusNote('Mencocokkan wajah dengan data terdaftar…');
+  const handleCaptureEmbedding = useCallback(
+    (vector: number[] | null) => {
+      if (!vector || matching || submittedRef.current) return;
+      const now = Date.now();
+      if (now - lastCaptureAt.current < 220) return;
+      lastCaptureAt.current = now;
 
-    // TODO: Ganti blok setTimeout ini dengan panggilan API pencocokan wajah ke backend
-    matchTimer.current = setTimeout(() => {
-      setMatching(false);
-      onSuccess(); // ganti onFail() untuk menguji rute gagal
-    }, 1500);
-  }, [onFail, onSuccess]);
+      setCapturedEmbeddings((prev) => {
+        if (prev.length >= 3) return prev;
+        return [...prev, vector];
+      });
+    },
+    [matching],
+  );
+
+  const runMatching = useCallback(
+    async (probeEmbeddings: number[][]) => {
+      if (matching || probeEmbeddings.length === 0) return;
+      setMatching(true);
+      setErrorMessage(null);
+      setStatusNote('Mencocokkan wajah dengan data terdaftar…');
+
+      try {
+        const [member, token] = await Promise.all([getMember(), getToken()]);
+        if (!member?.id || !token || !eventId) {
+          setMatching(false);
+          onFail('Sesi login atau data kegiatan tidak valid.');
+          return;
+        }
+
+        // 1. Verifikasi kecocokan wajah ke backend (POST /face/verify)
+        const verifyRes = await apiFetch('/face/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ embeddings: probeEmbeddings }),
+        });
+
+        const verifyPayload = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || !verifyPayload?.matched) {
+          setMatching(false);
+          onFail(
+            `[POST /face/verify -> ${verifyRes.status}] ${
+              verifyPayload?.message ||
+              'Wajah tidak cocok dengan data yang terdaftar.'
+            }`,
+          );
+          return;
+        }
+
+        // 2. Wajah cocok -> Catat kehadiran (POST /attendance/submit)
+        setStatusNote('Wajah cocok! Mencatat kehadiran…');
+        const attendanceRes = await apiFetch('/attendance/submit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            eventId,
+            memberId: member.id,
+            status: 'hadir',
+          }),
+        });
+
+        const attendancePayload = await attendanceRes.json().catch(() => ({}));
+        if (attendanceRes.ok && attendancePayload?.success) {
+          setMatching(false);
+          onSuccess();
+          return;
+        }
+
+        if (
+          attendanceRes.status === 409 &&
+          String(attendancePayload?.message || '')
+            .toLowerCase()
+            .includes('sudah tercatat hadir')
+        ) {
+          setMatching(false);
+          onFail('Anda sudah melakukan presensi pada kegiatan ini.');
+          return;
+        }
+
+        setMatching(false);
+        onFail(
+          `[POST /attendance/submit -> ${attendanceRes.status}] ${
+            attendancePayload?.message || 'Gagal mencatat presensi.'
+          }`,
+        );
+      } catch {
+        setMatching(false);
+        setErrorMessage('Gagal terhubung ke server.');
+        setStatusNote('Terjadi gangguan jaringan. Tekan tombol untuk mengulang.');
+      }
+    },
+    [eventId, matching, onFail, onSuccess],
+  );
 
   useEffect(() => {
-    if (!startedRef.current) {
-      startedRef.current = true;
-      runMatching();
+    if (capturedEmbeddings.length >= 3 && !submittedRef.current) {
+      submittedRef.current = true;
+      void runMatching(capturedEmbeddings);
     }
-    return () => {
-      if (matchTimer.current) {
-        clearTimeout(matchTimer.current);
-      }
-    };
-  }, [runMatching]);
+  }, [capturedEmbeddings, runMatching]);
 
   return (
     <View style={innerStyles.flex}>
-      <CameraOval scanning={matching} />
+      <CameraOval
+        scanning={matching || capturedEmbeddings.length < 3}
+        onFaceEmbedding={handleCaptureEmbedding}
+      />
+
+      <Text style={innerStyles.measurement}>
+        Sampel wajah tertangkap: {capturedEmbeddings.length}/3
+      </Text>
 
       <View style={innerStyles.instrCard}>
         <SymbolView
@@ -443,12 +602,22 @@ function StepCocokkan({
         />
         <Text style={innerStyles.instrText}>{statusNote}</Text>
       </View>
-      <Text style={innerStyles.helper}>
-        Pastikan pencahayaan cukup dan wajah terlihat jelas.
-      </Text>
+
+      {errorMessage ? (
+        <Text style={innerStyles.errorText}>{errorMessage}</Text>
+      ) : (
+        <Text style={innerStyles.helper}>
+          Pastikan pencahayaan cukup dan wajah terlihat jelas.
+        </Text>
+      )}
 
       <Pressable
-        onPress={runMatching}
+        onPress={() => {
+          submittedRef.current = false;
+          setCapturedEmbeddings([]);
+          setErrorMessage(null);
+          setStatusNote('Memindai ulang wajah…');
+        }}
         disabled={matching}
         accessibilityRole="button"
         style={({ pressed }) => [
@@ -460,7 +629,7 @@ function StepCocokkan({
           <ActivityIndicator color="#FFF" />
         ) : (
           <Text style={[innerStyles.simBtnText, { color: '#FFF' }]}>
-            Cocokkan wajah
+            Ulangi Pencocokan Wajah
           </Text>
         )}
       </Pressable>
@@ -513,6 +682,13 @@ const innerStyles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 16,
   },
+  errorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
   simBtn: {
     borderWidth: 1.5,
     borderColor: NAVY,
@@ -527,7 +703,64 @@ const innerStyles = StyleSheet.create({
 
 export default function PresensiScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    eventId?: string;
+    id?: string;
+    eventName?: string;
+    title?: string;
+  }>();
+
+  const [resolvedEventId, setResolvedEventId] = useState<string | undefined>(
+    params.eventId || params.id,
+  );
+  const [resolvedEventName, setResolvedEventName] = useState<string>(
+    params.eventName || params.title || 'Memuat kegiatan…',
+  );
+  const [resolvingActivity, setResolvingActivity] = useState<boolean>(
+    !(params.eventId || params.id),
+  );
+
   const [step, setStep] = useState<StepKey>('sesi');
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramId = params.eventId || params.id;
+    if (paramId) {
+      setResolvedEventId(paramId);
+      setResolvedEventName(params.eventName || params.title || 'Kegiatan HIMAFOR');
+      setResolvingActivity(false);
+      return;
+    }
+
+    let active = true;
+    const fetchOpenActivity = async () => {
+      try {
+        const res = await apiFetch('/activities');
+        const payload = await res.json();
+        if (!active) return;
+
+        const list = Array.isArray(payload?.data) ? payload.data : [];
+        const openActivity = list.find((act: any) => act.status === 'dibuka');
+        if (openActivity?.id) {
+          setResolvedEventId(String(openActivity.id));
+          setResolvedEventName(openActivity.nama || 'Kegiatan HIMAFOR');
+        } else {
+          setSessionError('Tidak ada kegiatan dengan sesi presensi yang sedang dibuka.');
+        }
+      } catch {
+        if (active) {
+          setSessionError('Gagal memuat daftar kegiatan aktif dari server.');
+        }
+      } finally {
+        if (active) setResolvingActivity(false);
+      }
+    };
+
+    void fetchOpenActivity();
+    return () => {
+      active = false;
+    };
+  }, [params.eventId, params.id, params.eventName, params.title]);
 
   const goNext = useCallback((from: StepKey) => {
     if (from === 'sesi') setStep('liveness');
@@ -535,11 +768,20 @@ export default function PresensiScreen() {
   }, []);
 
   const handleSuccess = useCallback(
-    () => router.replace('/presensi-tercatat' as any),
-    [router],
+    () =>
+      router.replace({
+        pathname: '/presensi-tercatat' as any,
+        params: { title: resolvedEventName },
+      }),
+    [router, resolvedEventName],
   );
+
   const handleFail = useCallback(
-    () => router.replace('/presensi-ditolak' as any),
+    (reason?: string) =>
+      router.replace({
+        pathname: '/presensi-ditolak' as any,
+        params: { reason: reason || 'Verifikasi wajah tidak cocok.' },
+      }),
     [router],
   );
 
@@ -572,16 +814,41 @@ export default function PresensiScreen() {
             <Text style={styles.pageTitle}>Presensi</Text>
           </View>
 
-          <Text style={styles.sessionName}>Rapat Pengurus HIMAFOR</Text>
+          <Text style={styles.sessionName}>{resolvedEventName}</Text>
 
           <StepIndicator current={step} />
 
-          {step === 'sesi' && <StepSesi onDone={() => goNext('sesi')} />}
-          {step === 'liveness' && (
-            <StepLiveness onDone={() => goNext('liveness')} />
-          )}
-          {step === 'cocokkan' && (
-            <StepCocokkan onSuccess={handleSuccess} onFail={handleFail} />
+          {resolvingActivity ? (
+            <View style={innerStyles.center}>
+              <ActivityIndicator color={NAVY} />
+              <Text style={[innerStyles.statusText, { marginTop: 10 }]}>
+                Mencari sesi kegiatan aktif…
+              </Text>
+            </View>
+          ) : sessionError ? (
+            <View style={styles.sessionErrorCard}>
+              <Text style={styles.sessionErrorText}>{sessionError}</Text>
+            </View>
+          ) : (
+            <>
+              {step === 'sesi' && (
+                <StepSesi
+                  eventId={resolvedEventId}
+                  onDone={() => goNext('sesi')}
+                  onInvalid={(reason) => setSessionError(reason)}
+                />
+              )}
+              {step === 'liveness' && (
+                <StepLiveness onDone={() => goNext('liveness')} />
+              )}
+              {step === 'cocokkan' && (
+                <StepCocokkan
+                  eventId={resolvedEventId}
+                  onSuccess={handleSuccess}
+                  onFail={handleFail}
+                />
+              )}
+            </>
           )}
         </ScrollView>
 
@@ -612,6 +879,21 @@ const styles = StyleSheet.create({
   },
   pageTitle: { fontSize: 27, fontWeight: '800', color: NAVY },
   sessionName: { fontSize: 13, color: MUTED, marginBottom: 20 },
+  sessionErrorCard: {
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 12,
+  },
+  sessionErrorText: {
+    color: '#DC2626',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
   footer: { paddingHorizontal: 20, paddingBottom: 28, paddingTop: 8 },
   batalBtn: {
     backgroundColor: NAVY,
