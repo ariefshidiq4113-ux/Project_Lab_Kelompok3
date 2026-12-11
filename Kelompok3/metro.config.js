@@ -16,13 +16,13 @@ const projectIosDir = new RegExp(
   `^${escapeRegExp(path.join(__dirname, "ios"))}(?:[\\\\/].*)?$`
 );
 
-const existingBlockList = config.resolver.blockList;
-config.resolver.assetExts = [...config.resolver.assetExts, "tflite"];
-const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+if (!config.resolver.assetExts.includes("tflite")) {
+  config.resolver.assetExts = [...config.resolver.assetExts, "tflite"];
+}
 config.resolver.blockList = [
   ...config.resolver.blockList,
-  new RegExp(`^${escapeRegExp(path.resolve(__dirname, "android"))}(?:[\\\\/].*)?$`),
-  new RegExp(`^${escapeRegExp(path.resolve(__dirname, "ios"))}(?:[\\\\/].*)?$`),
+  projectAndroidDir,
+  projectIosDir,
 ];
 
 const windConfig = withNativeWind(config, { input: "./src/global.css" });

@@ -2,20 +2,19 @@
  * face.controller.js
  *
  * Endpoint:
- *   POST /face/register   — simpan embedding wajah anggota (5 sampel → rata-rata)
- *   GET  /face/status     — cek apakah anggota sudah punya template wajah aktif
+ *   POST   /face/register — simpan embedding wajah anggota (rata-rata sampel)
+ *   POST   /face/verify   — cocokkan embedding wajah saat presensi (Cosine Similarity)
+ *   GET    /face/status   — cek apakah anggota sudah punya template wajah aktif
  *   DELETE /face/reset    — hapus template wajah (admin atau diri sendiri)
  */
 
 import FaceTemplate from "../models/FaceTemplate.js";
 import Member from "../models/member.model.js";
 
+const SIMILARITY_THRESHOLD = 0.72;
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/**
- * Rata-ratakan beberapa embedding (array of number[]).
- * Semua embedding harus punya dimensi yang sama.
- */
 function averageEmbeddings(embeddings) {
   if (embeddings.length === 0) throw new Error("Tidak ada embedding yang diberikan.");
   const dim = embeddings[0].length;
@@ -29,9 +28,6 @@ function averageEmbeddings(embeddings) {
   return sum.map((v) => v / embeddings.length);
 }
 
-/**
- * Validasi embedding: array of number, semua finite.
- */
 function isValidEmbedding(arr) {
   return (
     Array.isArray(arr) &&
@@ -40,31 +36,32 @@ function isValidEmbedding(arr) {
   );
 }
 
+function bufferToFloatArray(buf) {
+  const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return Array.from(new Float32Array(arrayBuffer));
+}
+
+function cosineSimilarity(a, b) {
+  if (a.length !== b.length || a.length === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
 // ─── Controllers ─────────────────────────────────────────────────────────────
 
-/**
- * POST /face/register
- *
- * Body:
- * {
- *   embeddings: number[][]   // 1–5 embedding dari sisi klien
- *   modelVersion: string     // versi model TFLite, mis. "mobilefacenet-v1"
- * }
- *
- * Header: Authorization: Bearer <token>  (requireAuth middleware)
- *
- * Flow:
- * 1. Validasi embeddings
- * 2. Rata-ratakan jadi 1 vektor representatif
- * 3. Upsert FaceTemplate (1 per anggota)
- * 4. Set mustChangePassword = false di Member
- */
 export const registerFace = async (req, res) => {
   try {
     const memberId = req.memberId;
     const { embeddings, modelVersion } = req.body;
 
-    // Validasi input
     if (!Array.isArray(embeddings) || embeddings.length === 0) {
       return res.status(400).json({ message: "embeddings wajib berupa array tidak kosong." });
     }
@@ -82,17 +79,14 @@ export const registerFace = async (req, res) => {
       return res.status(400).json({ message: "modelVersion wajib diisi." });
     }
 
-    // Pastikan anggota ada
     const member = await Member.findById(memberId);
     if (!member) {
       return res.status(404).json({ message: "Anggota tidak ditemukan." });
     }
 
-    // Rata-ratakan embeddings
     const averaged = averageEmbeddings(embeddings);
     const embeddingBuffer = Buffer.from(new Float32Array(averaged).buffer);
 
-    // Upsert — hapus template lama (non-aktif juga) lalu buat baru
     await FaceTemplate.deleteMany({ memberId });
 
     const template = await FaceTemplate.create({
@@ -103,13 +97,13 @@ export const registerFace = async (req, res) => {
       consentAt: new Date(),
     });
 
-    // Setelah daftar wajah, mustChangePassword tidak lagi diperlukan
     if (member.mustChangePassword) {
       member.mustChangePassword = false;
       await member.save();
     }
 
     return res.status(201).json({
+      success: true,
       message: "Wajah berhasil didaftarkan.",
       templateId: template._id.toString(),
       sampelDiproses: embeddings.length,
@@ -121,14 +115,70 @@ export const registerFace = async (req, res) => {
   }
 };
 
-/**
- * GET /face/status
- *
- * Header: Authorization: Bearer <token>  (requireAuth middleware)
- *
- * Response:
- * { terdaftar: boolean, modelVersion?: string, updatedAt?: string }
- */
+export const verifyFace = async (req, res) => {
+  try {
+    const memberId = req.memberId;
+    const { embedding, embeddings } = req.body;
+
+    let probe = null;
+    if (Array.isArray(embeddings) && embeddings.length > 0 && embeddings.every(isValidEmbedding)) {
+      probe = averageEmbeddings(embeddings);
+    } else if (isValidEmbedding(embedding)) {
+      probe = embedding;
+    }
+
+    if (!probe) {
+      return res.status(400).json({
+        success: false,
+        matched: false,
+        message: "Embedding wajah tidak valid.",
+      });
+    }
+
+    const template = await FaceTemplate.findOne({ memberId, aktif: true }).select("+embedding modelVersion");
+    if (!template || !template.embedding) {
+      return res.status(404).json({
+        success: false,
+        matched: false,
+        message: "Data wajah belum terdaftar. Silakan daftar wajah terlebih dahulu.",
+      });
+    }
+
+    const storedEmbedding = bufferToFloatArray(template.embedding);
+    if (storedEmbedding.length !== probe.length) {
+      return res.status(400).json({
+        success: false,
+        matched: false,
+        message: "Dimensi fitur wajah tidak cocok dengan template terdaftar. Ulangi pendaftaran wajah.",
+      });
+    }
+
+    const similarity = cosineSimilarity(storedEmbedding, probe);
+    const matched = similarity >= SIMILARITY_THRESHOLD;
+
+    if (!matched) {
+      return res.status(401).json({
+        success: false,
+        matched: false,
+        similarity: Number(similarity.toFixed(4)),
+        threshold: SIMILARITY_THRESHOLD,
+        message: "Wajah tidak cocok dengan data yang terdaftar.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      matched: true,
+      similarity: Number(similarity.toFixed(4)),
+      threshold: SIMILARITY_THRESHOLD,
+      message: "Wajah terverifikasi cocok.",
+    });
+  } catch (err) {
+    console.error("[face:verify]", err);
+    return res.status(500).json({ success: false, matched: false, message: "Terjadi kesalahan server." });
+  }
+};
+
 export const faceStatus = async (req, res) => {
   try {
     const memberId = req.memberId;
@@ -152,21 +202,11 @@ export const faceStatus = async (req, res) => {
   }
 };
 
-/**
- * DELETE /face/reset
- *
- * Hapus template wajah.
- * - Anggota bisa reset wajah sendiri
- * - Admin bisa reset wajah anggota manapun via query ?memberId=<id>
- *
- * Header: Authorization: Bearer <token>
- */
 export const resetFace = async (req, res) => {
   try {
     const requesterId = req.memberId;
     const isAdmin = req.isAdmin ?? false;
 
-    // Admin bisa reset milik orang lain
     const targetId = isAdmin && req.query.memberId ? req.query.memberId : requesterId;
 
     const result = await FaceTemplate.deleteMany({ memberId: targetId });
@@ -175,7 +215,6 @@ export const resetFace = async (req, res) => {
       return res.status(404).json({ message: "Template wajah tidak ditemukan." });
     }
 
-    // Reset flag supaya anggota diarahkan ke register wajah lagi saat login
     await Member.findByIdAndUpdate(targetId, { mustChangePassword: true });
 
     return res.status(200).json({ message: "Template wajah berhasil dihapus." });
