@@ -1,12 +1,93 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+
+import { apiFetch } from '@/constants/api';
+import { getToken } from '@/services/auth.service';
 
 const PRIMARY = '#1A237E';
 const TEAL = '#26C6B0';
 
+function formatWaktuWIB(isoOrTime?: string): string {
+  if (!isoOrTime) {
+    return new Date().toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }) + ' WIB';
+  }
+
+  const parsed = new Date(isoOrTime);
+  if (!Number.isNaN(parsed.getTime())) {
+    const jam = parsed.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return `${jam} WIB`;
+  }
+
+  return isoOrTime;
+}
+
 export default function PresensiTercatatScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    eventId?: string;
+    eventName?: string;
+    waktu?: string;
+  }>();
+
+  const [kegiatan, setKegiatan] = useState<string>(
+    params.eventName ? String(params.eventName) : 'Memuat kegiatan...'
+  );
+  const [waktu, setWaktu] = useState<string>(
+    params.waktu ? formatWaktuWIB(String(params.waktu)) : formatWaktuWIB()
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    async function syncLatestAttendance() {
+      try {
+        const token = await getToken();
+        if (!token) return;
+
+        const res = await apiFetch('/attendance/my-history', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const payload = await res.json();
+
+        if (!active || !res.ok || !payload?.success || !Array.isArray(payload.data)) {
+          return;
+        }
+
+        const list = payload.data;
+        if (list.length === 0) return;
+
+        const matched = params.eventId
+          ? list.find(
+              (item: any) =>
+                String(item.eventId?.id || item.eventId?._id) === String(params.eventId)
+            ) || list[0]
+          : list[0];
+
+        if (matched?.eventId?.nama) {
+          setKegiatan(matched.eventId.nama);
+        }
+        if (matched?.waktu) {
+          setWaktu(formatWaktuWIB(matched.waktu));
+        }
+      } catch (err) {
+        console.warn('[presensi-tercatat] gagal sinkron riwayat:', err);
+      }
+    }
+
+    void syncLatestAttendance();
+    return () => {
+      active = false;
+    };
+  }, [params.eventId]);
+
   const handleSelesai = () => {
     router.replace('/beranda' as any);
   };
@@ -28,11 +109,13 @@ export default function PresensiTercatatScreen() {
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Kegiatan</Text>
-            <Text style={styles.rowValue}>Rapat Pengurus</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>
+              {kegiatan}
+            </Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Waktu</Text>
-            <Text style={styles.rowValue}>[Jam]</Text>
+            <Text style={styles.rowValue}>{waktu}</Text>
           </View>
           <View style={[styles.row, styles.rowLast]}>
             <Text style={styles.rowLabel}>Metode</Text>
@@ -115,6 +198,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',
+    gap: 12,
   },
   rowLast: {
     borderBottomWidth: 0,
@@ -127,6 +211,8 @@ const styles = StyleSheet.create({
     color: PRIMARY,
     fontSize: 14,
     fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'right',
   },
 
   // Button

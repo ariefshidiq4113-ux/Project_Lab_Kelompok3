@@ -1,11 +1,11 @@
 /**
  * presensifix.tsx
  * ---------------------------------------------------------------------------
- * Halaman "Sesi Presensi" (Admin) — HIMAFOR Attendance System (Local CRUD Version)
+ * Halaman "Sesi Presensi" (Admin) — HIMAFOR Attendance System
  *
  * Fitur:
  *  - Kontrol Sesi Aktif (Buka / Tutup Sesi)
- *  - [READ]   : Menampilkan daftar kehadiran anggota secara real-time.
+ *  - [READ]   : Menampilkan daftar kehadiran anggota secara real-time & otomatis sinkron saat tab dibuka.
  *  - [CREATE] : Tombol "Catat kehadiran" untuk menambah data kehadiran manual.
  *  - [UPDATE] : Tombol ganti status (Hadir / Terlambat / Izin) pada setiap anggota.
  *  - [DELETE] : Tombol hapus kehadiran anggota dari daftar sesi aktif.
@@ -13,7 +13,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
 import { API_BASE_URL } from "@/constants/api";
@@ -83,9 +84,10 @@ async function requestApi(path: string, init?: RequestInit): Promise<unknown> {
   });
   const payload: unknown = await response.json();
   if (!response.ok) {
-    const message = isRecord(payload) && typeof payload.message === "string"
-      ? payload.message
-      : `Permintaan gagal (${response.status}).`;
+    const message =
+      isRecord(payload) && typeof payload.message === "string"
+        ? payload.message
+        : `Permintaan gagal (${response.status}).`;
     throw new Error(message);
   }
   return payload;
@@ -115,26 +117,45 @@ function parseEvent(value: unknown): EventItem {
 }
 
 function parseAttendance(value: unknown): AttendanceRecord {
+  if (!isRecord(value)) {
+    throw new Error("Format catatan kehadiran dari server tidak valid.");
+  }
+
+  const rawId = value.id ?? value._id;
+  const memberObj = isRecord(value.memberId) ? value.memberId : null;
+  const rawMemberId = memberObj ? (memberObj.id ?? memberObj._id) : value.memberId;
+  const rawNama = value.nama ?? memberObj?.nama ?? "Anggota";
+  const rawEmail = value.email ?? memberObj?.email ?? "-";
+  const rawWaktu = value.waktu ?? value.createdAt;
+  const rawStatus = typeof value.status === "string" ? value.status.toLowerCase() : "";
+
   if (
-    !isRecord(value) ||
-    typeof value.id !== "string" ||
-    typeof value.memberId !== "string" ||
-    typeof value.nama !== "string" ||
-    typeof value.email !== "string" ||
-    typeof value.waktu !== "string" ||
-    (value.status !== "hadir" && value.status !== "terlambat" && value.status !== "izin")
+    typeof rawId !== "string" ||
+    typeof rawMemberId !== "string" ||
+    typeof rawNama !== "string" ||
+    typeof rawEmail !== "string" ||
+    typeof rawWaktu !== "string" ||
+    (rawStatus !== "hadir" && rawStatus !== "terlambat" && rawStatus !== "izin")
   ) {
     throw new Error("Format catatan kehadiran dari server tidak valid.");
   }
-  const date = new Date(value.waktu);
-  if (Number.isNaN(date.getTime())) throw new Error("Waktu kehadiran dari server tidak valid.");
+
+  const date = new Date(rawWaktu);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Waktu kehadiran dari server tidak valid.");
+  }
+
   return {
-    id: value.id,
-    memberId: value.memberId,
-    nama: value.nama,
-    email: value.email,
-    waktu: date.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false }),
-    status: value.status,
+    id: rawId,
+    memberId: rawMemberId,
+    nama: rawNama,
+    email: rawEmail,
+    waktu: date.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }),
+    status: rawStatus as AttendanceStatus,
   };
 }
 
@@ -245,7 +266,7 @@ function AttendanceCard({ item, onChangeStatus, onDelete }: AttendanceCardProps)
     <View className="mb-3 rounded-2xl border border-[#E3E8F3] bg-white p-4">
       {/* Baris Atas: Identitas & Tombol Hapus */}
       <View className="flex-row items-start justify-between">
-        <View className="flex-row items-center flex-1 pr-2">
+        <View className="flex-1 flex-row items-center pr-2">
           <View className="h-12 w-12 items-center justify-center rounded-full bg-[#E8EEFB]">
             <Feather name="user" size={22} color="#7C93C4" />
           </View>
@@ -313,9 +334,10 @@ function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }:
   const [error, setError] = useState("");
   const filteredMembers = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return members.filter((member) =>
-      member.nama.toLowerCase().includes(normalizedQuery) ||
-      member.email.toLowerCase().includes(normalizedQuery),
+    return members.filter(
+      (member) =>
+        member.nama.toLowerCase().includes(normalizedQuery) ||
+        member.email.toLowerCase().includes(normalizedQuery),
     );
   }, [members, query]);
   const selectedMember = members.find((member) => member.id === memberId);
@@ -333,9 +355,11 @@ function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }:
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable className="flex-1 items-center justify-center bg-black/50 px-4" onPress={onClose}>
         <Pressable onPress={() => {}} className="w-full max-w-md rounded-3xl bg-white p-6">
-          <View className="flex-row items-center justify-between pb-4 border-b border-[#E3E8F3]">
+          <View className="flex-row items-center justify-between border-b border-[#E3E8F3] pb-4">
             <Text className="text-xl font-bold text-[#0F1B3D]">Catat Kehadiran Manual</Text>
-            <Pressable onPress={onClose}><Feather name="x-circle" size={24} color="#D8283A" /></Pressable>
+            <Pressable onPress={onClose}>
+              <Feather name="x-circle" size={24} color="#D8283A" />
+            </Pressable>
           </View>
 
           <View className="py-4">
@@ -356,16 +380,20 @@ function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }:
               </Text>
             ) : null}
             <ScrollView className="mb-4 max-h-40 rounded-xl border border-[#E3E8F3]">
-              {filteredMembers.length ? filteredMembers.map((member) => (
-                <Pressable
-                  key={member.id}
-                  onPress={() => setMemberId(member.id)}
-                  className={`border-b border-[#EDF0F7] px-3 py-2.5 ${member.id === memberId ? "bg-[#E8EEFB]" : "bg-white"}`}
-                >
-                  <Text className="text-sm font-semibold text-[#0A0A6B]">{member.nama}</Text>
-                  <Text className="mt-0.5 text-xs text-[#6B7690]">{member.email}</Text>
-                </Pressable>
-              )) : (
+              {filteredMembers.length ? (
+                filteredMembers.map((member) => (
+                  <Pressable
+                    key={member.id}
+                    onPress={() => setMemberId(member.id)}
+                    className={`border-b border-[#EDF0F7] px-3 py-2.5 ${
+                      member.id === memberId ? "bg-[#E8EEFB]" : "bg-white"
+                    }`}
+                  >
+                    <Text className="text-sm font-semibold text-[#0A0A6B]">{member.nama}</Text>
+                    <Text className="mt-0.5 text-xs text-[#6B7690]">{member.email}</Text>
+                  </Pressable>
+                ))
+              ) : (
                 <Text className="px-3 py-4 text-center text-xs text-[#6B7690]">
                   Anggota tidak ditemukan.
                 </Text>
@@ -382,7 +410,11 @@ function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }:
                     status === s ? "border-[#2F63B0] bg-[#E8EEFB]" : "border-[#E3E8F3]"
                   }`}
                 >
-                  <Text className={`text-xs font-semibold ${status === s ? "text-[#2F63B0]" : "text-[#6B7690]"}`}>
+                  <Text
+                    className={`text-xs font-semibold ${
+                      status === s ? "text-[#2F63B0]" : "text-[#6B7690]"
+                    }`}
+                  >
                     {STATUS_LABEL[s]}
                   </Text>
                 </Pressable>
@@ -391,7 +423,9 @@ function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }:
           </View>
 
           <Pressable
-            onPress={() => { void handleSave(); }}
+            onPress={() => {
+              void handleSave();
+            }}
             disabled={submitting}
             className="flex-row items-center justify-center rounded-xl bg-[#2F63B0] py-4 active:opacity-80 disabled:opacity-60"
           >
@@ -498,16 +532,15 @@ export default function PresensiFix() {
     }
   }, []);
 
-  useEffect(() => {
-    void Promise.resolve().then(() => {
+  useFocusEffect(
+    useCallback(() => {
       void loadEvents();
       void loadMembers();
-    });
-  }, [loadEvents, loadMembers]);
-
-  useEffect(() => {
-    void Promise.resolve().then(() => loadRecords(selectedEventId));
-  }, [loadRecords, selectedEventId]);
+      if (selectedEventId) {
+        void loadRecords(selectedEventId);
+      }
+    }, [loadEvents, loadMembers, loadRecords, selectedEventId]),
+  );
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
@@ -521,7 +554,13 @@ export default function PresensiFix() {
     if (isOpen) {
       Alert.alert("Tutup sesi?", "Anggota tidak dapat presensi lagi setelah sesi ditutup.", [
         { text: "Batal", style: "cancel" },
-        { text: "Tutup sesi", style: "destructive", onPress: () => { void updateSession("selesai"); } },
+        {
+          text: "Tutup sesi",
+          style: "destructive",
+          onPress: () => {
+            void updateSession("selesai");
+          },
+        },
       ]);
     } else {
       void updateSession("dibuka");
@@ -578,15 +617,17 @@ export default function PresensiFix() {
     void requestApi(
       `/attendance/session/${encodeURIComponent(selectedEvent.id)}/records/${encodeURIComponent(item.id)}`,
       { method: "PATCH", body: JSON.stringify({ status: nextStatus }) },
-    ).then((payload) => {
-      const record = parseAttendanceResponse(payload);
-      setRecords((previous) => previous.map((entry) => entry.id === record.id ? record : entry));
-    }).catch((error: unknown) => {
-      Alert.alert(
-        "Gagal mengubah status",
-        error instanceof Error ? error.message : "Terjadi kesalahan saat mengubah status kehadiran.",
-      );
-    });
+    )
+      .then((payload) => {
+        const record = parseAttendanceResponse(payload);
+        setRecords((previous) => previous.map((entry) => (entry.id === record.id ? record : entry)));
+      })
+      .catch((error: unknown) => {
+        Alert.alert(
+          "Gagal mengubah status",
+          error instanceof Error ? error.message : "Terjadi kesalahan saat mengubah status kehadiran.",
+        );
+      });
   };
 
   const handleDeleteRecord = (item: AttendanceRecord) => {
@@ -600,7 +641,8 @@ export default function PresensiFix() {
           void requestApi(
             `/attendance/session/${encodeURIComponent(selectedEvent.id)}/records/${encodeURIComponent(item.id)}`,
             { method: "DELETE" },
-          ).then(() => setRecords((previous) => previous.filter((record) => record.id !== item.id)))
+          )
+            .then(() => setRecords((previous) => previous.filter((record) => record.id !== item.id)))
             .catch((error: unknown) => {
               Alert.alert(
                 "Gagal menghapus kehadiran",

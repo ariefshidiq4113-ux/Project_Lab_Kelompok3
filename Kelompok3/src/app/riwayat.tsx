@@ -1,5 +1,5 @@
-
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -15,7 +15,7 @@ import {
   PageTitle,
 } from '@/components/attendance-ui';
 import { MainScreen } from '@/components/main-screen';
-import { apiFetch } from '@/services/api';
+import { apiFetch } from '@/constants/api';
 import { getToken } from '@/services/auth.service';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -23,29 +23,41 @@ const FILTERS = ['Semua', 'Hadir', 'Tidak hadir'] as const;
 type HistoryFilter = (typeof FILTERS)[number];
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface PresensiItem {
-  id: string;
-  kegiatanNama: string;
-  waktuPresensi: string;
-  status: 'hadir' | 'ditolak';
+interface MyHistoryItem {
+  id?: string;
+  _id?: string;
+  eventId?: {
+    id?: string;
+    _id?: string;
+    nama: string;
+    tanggal: string;
+  };
+  waktu: string;
+  status: string;
 }
 
-interface PresensiResponse {
-  total: number;
-  data: PresensiItem[];
+interface ActivityItem {
+  id?: string;
+  _id?: string;
+  nama: string;
+  tanggal: string;
+  status: 'dibuka' | 'belum' | 'selesai';
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
 function formatTanggal(isoString: string): string {
-  try {
-    return new Date(isoString).toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return isoString;
+  if (!isoString) return 'Tanggal tidak tersedia';
+  const parsed = new Date(isoString);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getUTCDate()} ${MONTHS[parsed.getUTCMonth()]} ${parsed.getUTCFullYear()}`;
   }
+  return isoString;
+}
+
+function getActivityKey(nama: string, tanggal: string): string {
+  return `${nama.trim().toLowerCase()}__${formatTanggal(tanggal)}`;
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -68,17 +80,85 @@ export default function RiwayatScreen() {
 
     try {
       const token = await getToken();
-      const json = await apiFetch<PresensiResponse>('/presensi/me', {
-        token,
-      });
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+      }
 
-      const mapped: AttendanceRecord[] = json.data.map((item) => ({
-        title: item.kegiatanNama,
-        date: formatTanggal(item.waktuPresensi),
-        present: item.status === 'hadir',
-      }));
+      const [historyRes, activityRes] = await Promise.all([
+        apiFetch('/attendance/my-history', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiFetch('/activities'),
+      ]);
 
-      setRecords(mapped);
+      const historyPayload = await historyRes.json();
+      if (!historyRes.ok || !historyPayload?.success) {
+        throw new Error(historyPayload?.message || 'Gagal memuat riwayat presensi.');
+      }
+
+      const historyList: MyHistoryItem[] = Array.isArray(historyPayload.data)
+        ? historyPayload.data
+        : [];
+
+      const presentById = new Set<string>();
+      const presentByNameDate = new Set<string>();
+      const recordedById = new Set<string>();
+      const recordedByNameDate = new Set<string>();
+
+      const combined: Array<AttendanceRecord & { sortTime: number }> = [];
+
+      for (const item of historyList) {
+        const evId = item.eventId?.id || item.eventId?._id;
+        const evName = item.eventId?.nama || 'Kegiatan';
+        const evDate = item.eventId?.tanggal || item.waktu || '';
+        const nameDateKey = getActivityKey(evName, evDate);
+        const isPresent = item.status === 'Hadir' || item.status === 'Terlambat';
+
+        if (evId) {
+          recordedById.add(String(evId));
+          if (isPresent) presentById.add(String(evId));
+        }
+        recordedByNameDate.add(nameDateKey);
+        if (isPresent) presentByNameDate.add(nameDateKey);
+
+        combined.push({
+          title: evName,
+          date: formatTanggal(item.waktu || evDate),
+          present: isPresent,
+          sortTime: new Date(evDate || item.waktu || 0).getTime() || 0,
+        });
+      }
+
+      // Gabungkan seluruh kegiatan (sebelum, hari ini, dan sesudah hari ini) dari /activities
+      const activityPayload = await activityRes.json().catch(() => null);
+      if (activityRes.ok && activityPayload?.success && Array.isArray(activityPayload.data)) {
+        const activities: ActivityItem[] = activityPayload.data;
+
+        for (const act of activities) {
+          const actId = act.id || act._id;
+          const nameDateKey = getActivityKey(act.nama, act.tanggal);
+
+          const alreadyRecorded =
+            (actId && recordedById.has(String(actId))) ||
+            recordedByNameDate.has(nameDateKey);
+
+          if (!alreadyRecorded) {
+            const isPresent =
+              (actId && presentById.has(String(actId))) ||
+              presentByNameDate.has(nameDateKey);
+
+            combined.push({
+              title: act.nama,
+              date: formatTanggal(act.tanggal),
+              present: Boolean(isPresent),
+              sortTime: new Date(act.tanggal || 0).getTime() || 0,
+            });
+          }
+        }
+      }
+
+      combined.sort((a, b) => b.sortTime - a.sortTime);
+      setRecords(combined.map(({ title, date, present }) => ({ title, date, present })));
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -91,10 +171,12 @@ export default function RiwayatScreen() {
     }
   }, []);
 
-  // ── Load pertama kali ───────────────────────────────────────────────────────
-  useEffect(() => {
-    void fetchRiwayat();
-  }, [fetchRiwayat]);
+  // ── Reload setiap kali tab Riwayat dibuka ───────────────────────────────────
+  useFocusEffect(
+    useCallback(() => {
+      void fetchRiwayat();
+    }, [fetchRiwayat]),
+  );
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const visibleRecords = useMemo(() => {
@@ -168,7 +250,7 @@ export default function RiwayatScreen() {
             <View>
               {visibleRecords.map((record, index) => (
                 <HistoryCard
-                  key={`${record.present}-${index}`}
+                  key={`${record.title}-${record.present}-${index}`}
                   record={record}
                 />
               ))}
