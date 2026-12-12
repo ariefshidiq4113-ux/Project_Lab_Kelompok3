@@ -50,11 +50,22 @@ export const attendanceController = {
           });
         }
 
-        const session = activeSession || await AttendanceSession.create({
-          activityId: activity._id,
-          status: "dibuka",
-          dibukaPada: new Date(),
-        });
+        // Gunakan sesi yang sudah ada untuk kegiatan ini (buka ulang jika sebelumnya ditutup)
+        let session = activeSession || await AttendanceSession.findOne({ activityId: activity._id }).sort({ createdAt: -1 });
+        if (session) {
+          if (session.status !== "dibuka") {
+            session.status = "dibuka";
+            session.dibukaPada = new Date();
+            await session.save();
+          }
+        } else {
+          session = await AttendanceSession.create({
+            activityId: activity._id,
+            status: "dibuka",
+            dibukaPada: new Date(),
+          });
+        }
+
         return res.status(200).json({
           success: true,
           session: { id: session._id.toString(), status: session.status },
