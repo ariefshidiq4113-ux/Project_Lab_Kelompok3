@@ -60,11 +60,16 @@ export default function BerandaScreen() {
   const [attendanceSummary, setAttendanceSummary] = useState({ hadir: 0, tidakHadir: 0 });
   const [loading, setLoading] = useState(true);
 
+  function getShortName(fullName: string): string {
+  const words = fullName.trim().split(/\s+/);
+  return words.slice(0, 2).join(' ') || 'Anggota';
+}
+
   const loadData = useCallback(async () => {
     try {
       const [member, token] = await Promise.all([getMember(), getToken()]);
       if (member) {
-        setMemberName(member.nama || 'Anggota');
+        setMemberName(getShortName(member.nama || 'Anggota'));
         setMemberRole(member.isAdmin ? 'Admin' : 'Anggota');
       }
 
@@ -473,6 +478,11 @@ const styles = StyleSheet.create({
   },
   upcomingHeading: {
     marginBottom: 12,
+  },
+  upcomingCardWrap: {
+    paddingHorizontal: 20,
+    marginBottom: 12,
+    width: '100%',
   },
   upcomingCard: {
     minHeight: 80,
