@@ -10,18 +10,14 @@ import {
   View,
 } from 'react-native';
 
-import {
-  AttendanceRecord,
-  FilterChips,
-  HistoryCard,
-  PageTitle,
-} from '@/components/attendance-ui';
+import { HistoryCard } from '@/components/attendance-cards';
+import { AttendanceRecord, FilterChips, PageTitle } from '@/components/attendance-ui';
 import { MainScreen } from '@/components/main-screen';
 import { apiFetch } from '@/constants/api';
 import { getToken } from '@/services/auth.service';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const FILTERS = ['Semua', 'Hadir', 'Izin', 'Tidak hadir'] as const;
+const FILTERS = ['Semua', 'Hadir', 'Tidak hadir'] as const;
 type HistoryFilter = (typeof FILTERS)[number];
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -207,10 +203,6 @@ export default function RiwayatScreen() {
       return records.filter((record) => record.present);
     }
 
-    if (filter === 'Izin') {
-      return records.filter((record) => record.statusLabel === 'Izin');
-    }
-
     if (filter === 'Tidak hadir') {
       return records.filter(
         (record) => !record.present && record.statusLabel !== 'Izin',
@@ -222,7 +214,11 @@ export default function RiwayatScreen() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <MainScreen activePath="/riwayat">
+    <MainScreen
+      activePath="/riwayat"
+      compactHeader
+      showAvatar={false}
+      showStatusIndicator>
       <ScrollView
         style={styles.scroll}
         showsVerticalScrollIndicator={false}

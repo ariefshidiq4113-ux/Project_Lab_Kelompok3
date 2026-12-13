@@ -34,7 +34,7 @@ export default function PresensiDitolakScreen() {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <View style={styles.app}>
-        <HimaforHeader />
+        <HimaforHeader compact showAvatar={false} showStatusIndicator />
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.content}

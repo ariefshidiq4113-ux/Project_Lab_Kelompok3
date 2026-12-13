@@ -50,6 +50,7 @@ export default function RootLayout() {
         <Stack.Screen name="kegiatan_admin" options={{ headerShown: false }} />
         <Stack.Screen name="presensi_admin" options={{ headerShown: false }} />
         <Stack.Screen name="rekap_admin" options={{ headerShown: false }} />
+        <Stack.Screen name="profil_admin" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

@@ -2,51 +2,44 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { clearSession } from '@/services/auth.service';
 
 export function HimaforHeader({
   role,
   showNotifications = false,
+  compact = false,
+  showAvatar = true,
+  showStatusIndicator = false,
 }: {
   role?: string;
   showNotifications?: boolean;
+  compact?: boolean;
+  showAvatar?: boolean;
+  showStatusIndicator?: boolean;
 }) {
-  const logout = async () => {
-    try {
-      await clearSession();
-    } catch (error) {
-      console.warn('Gagal menghapus sesi saat logout.', error);
-    }
-    router.replace('/login');
-  };
-
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, compact && styles.compactHeader]}>
       {role === 'Admin' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Keluar dari akun admin"
-          onPress={() => void logout()}
-          style={({ pressed }) => [styles.brandButton, pressed && styles.pressed]}>
+        <View style={styles.brandButton}>
           <Image
             source={require('@/assets/images/himafor-logo.png')}
-            style={styles.logo}
+            style={[styles.logo, compact && styles.compactLogo]}
             contentFit="contain"
             accessibilityLabel="Logo HIMAFOR"
           />
-          <Text style={styles.brand}>HIMAFOR</Text>
-        </Pressable>
+          <Text style={[styles.brand, compact && styles.compactBrand]}>HIMAFOR</Text>
+        </View>
       ) : (
         <>
           <Image
             source={require('@/assets/images/himafor-logo.png')}
-            style={styles.logo}
+            style={[styles.logo, compact && styles.compactLogo]}
             contentFit="contain"
             accessibilityLabel="Logo HIMAFOR"
           />
-          <Text style={styles.brand}>HIMAFOR</Text>
+          <Text style={[styles.brand, compact && styles.compactBrand]}>HIMAFOR</Text>
         </>
       )}
+      {showStatusIndicator && <View style={styles.statusIndicator} />}
       {role ? (
         <View style={styles.roleBadge}>
           <Text style={styles.roleText}>{role}</Text>
@@ -63,13 +56,15 @@ export function HimaforHeader({
               <Feather name="bell" size={19} color="#101477" />
             </Pressable>
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Buka profil"
-            onPress={() => router.push('/profil')}
-            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}>
-            <Text style={styles.avatarText}>N</Text>
-          </Pressable>
+          {showAvatar && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka profil"
+              onPress={() => router.push('/profil')}
+              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}>
+              <Text style={styles.avatarText}>N</Text>
+            </Pressable>
+          )}
         </>
       )}
     </View>
@@ -87,15 +82,32 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#DCE5F0',
   },
+  compactHeader: {
+    height: 48,
+  },
   logo: {
     height: 28,
     width: 28,
+  },
+  compactLogo: {
+    height: 22,
+    width: 22,
   },
   brand: {
     color: '#101477',
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.3,
+  },
+  compactBrand: {
+    fontSize: 14,
+    letterSpacing: -0.2,
+  },
+  statusIndicator: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#39BFB7',
   },
   brandButton: {
     flexDirection: 'row',

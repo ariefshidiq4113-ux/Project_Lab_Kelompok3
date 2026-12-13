@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { Activity, ActivityCard, FilterChips, PageTitle } from '@/components/attendance-ui';
+import { ActivityCard } from '@/components/attendance-cards';
+import { Activity, FilterChips, PageTitle } from '@/components/attendance-ui';
 import { MainScreen } from '@/components/main-screen';
 import { apiFetch } from '@/services/api';
 
@@ -120,7 +121,11 @@ export default function KegiatanScreen() {
   });
 
   return (
-    <MainScreen activePath="/kegiatan">
+    <MainScreen
+      activePath="/kegiatan"
+      compactHeader
+      showAvatar={false}
+      showStatusIndicator>
       <ScrollView
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
