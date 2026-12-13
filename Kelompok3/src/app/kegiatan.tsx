@@ -1,8 +1,16 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { Activity, ActivityCard, FilterChips, PageTitle } from '@/components/attendance-ui';
+import { ActivityCard } from '@/components/attendance-cards';
+import { Activity, FilterChips, PageTitle } from '@/components/attendance-ui';
 import { MainScreen } from '@/components/main-screen';
 import { apiFetch } from '@/services/api';
 
@@ -24,14 +32,15 @@ interface ActivityListResponse {
   data: ApiActivity[];
 }
 
-type ActivityItem = Activity & { eventDate: Date; id: string };
+type ActivityItem = Activity & { eventDate: Date | null; id: string };
 
 function mapActivity(item: ApiActivity): ActivityItem {
   const eventDate = new Date(item.tanggal);
+  const isValidDate = !Number.isNaN(eventDate.getTime());
   return {
     id: item.id,
     title: item.nama,
-    date: isNaN(eventDate.getTime())
+    date: !isValidDate
       ? item.tanggal
       : eventDate.toLocaleDateString('id-ID', {
           day: '2-digit',
@@ -47,7 +56,7 @@ function mapActivity(item: ApiActivity): ActivityItem {
           : 'not-open',
     venue: item.lokasi ?? '-',
     agenda: item.agenda ?? '-',
-    eventDate: isNaN(eventDate.getTime()) ? new Date() : eventDate,
+    eventDate: isValidDate ? eventDate : null,
   };
 }
 
@@ -62,9 +71,11 @@ export default function KegiatanScreen() {
     setLoading(true);
     setError(null);
     try {
-      // Mengambil data dari endpoint /activities (activityController backend)
       const response = await apiFetch<ActivityListResponse>('/activities');
-      if (isFocused.current && response && response.data) {
+      if (!response.success || !Array.isArray(response.data)) {
+        throw new Error('Respons daftar kegiatan tidak valid.');
+      }
+      if (isFocused.current) {
         setActivities(response.data.map(mapActivity));
       }
     } catch (requestError: unknown) {
@@ -72,7 +83,12 @@ export default function KegiatanScreen() {
         setError(
           requestError instanceof Error
             ? requestError.message
-            : 'Kegiatan gagal dimuat.',
+            : typeof requestError === 'object' &&
+                requestError !== null &&
+                'message' in requestError &&
+                typeof requestError.message === 'string'
+              ? requestError.message
+              : 'Kegiatan gagal dimuat.',
         );
       }
     } finally {
@@ -94,6 +110,7 @@ export default function KegiatanScreen() {
     if (filter === 'Hari ini') {
       const today = new Date();
       return (
+        activity.eventDate !== null &&
         activity.eventDate.getFullYear() === today.getFullYear() &&
         activity.eventDate.getMonth() === today.getMonth() &&
         activity.eventDate.getDate() === today.getDate()
@@ -104,11 +121,22 @@ export default function KegiatanScreen() {
   });
 
   return (
-    <MainScreen activePath="/kegiatan">
+    <MainScreen
+      activePath="/kegiatan"
+      compactHeader
+      showAvatar={false}
+      showStatusIndicator>
       <ScrollView
-        className="flex-1 bg-surface"
-        showsVerticalScrollIndicator={false}>
-        <View className="pt-[22px] px-5 pb-6">
+        style={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => void loadActivities()}
+            tintColor="#101477"
+          />
+        }>
+        <View style={styles.content}>
           <PageTitle>Kegiatan</PageTitle>
           <FilterChips options={FILTERS} selected={filter} onSelect={setFilter} />
           <View>
@@ -119,8 +147,9 @@ export default function KegiatanScreen() {
                 <Text className="text-center text-muted">{error}</Text>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => void loadActivities()}>
-                  <Text className="font-bold text-navy">Coba lagi</Text>
+                  onPress={() => void loadActivities()}
+                  style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+                  <Text style={styles.retryText}>Coba lagi</Text>
                 </Pressable>
               </View>
             ) : visibleActivities.length === 0 ? (
@@ -155,3 +184,32 @@ export default function KegiatanScreen() {
     </MainScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: '#F4F7FC',
+  },
+  content: {
+    paddingTop: 22,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  retryButton: {
+    minHeight: 44,
+    minWidth: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#EAF3FA',
+  },
+  retryText: {
+    color: '#101477',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

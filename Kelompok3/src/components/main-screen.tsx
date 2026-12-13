@@ -10,16 +10,27 @@ type TabPath = '/beranda' | '/kegiatan' | '/riwayat' | '/profil';
 export function MainScreen({
   activePath,
   showNotifications = false,
+  compactHeader = false,
+  showAvatar = true,
+  showStatusIndicator = false,
   children,
 }: {
   activePath: TabPath;
   showNotifications?: boolean;
+  compactHeader?: boolean;
+  showAvatar?: boolean;
+  showStatusIndicator?: boolean;
   children: ReactNode;
 }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <View style={styles.app}>
-        <HimaforHeader showNotifications={showNotifications} />
+        <HimaforHeader
+          showNotifications={showNotifications}
+          compact={compactHeader}
+          showAvatar={showAvatar}
+          showStatusIndicator={showStatusIndicator}
+        />
         {children}
         <MainTabBar activePath={activePath} />
       </View>

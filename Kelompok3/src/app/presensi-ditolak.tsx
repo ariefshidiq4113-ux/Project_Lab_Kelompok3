@@ -1,66 +1,175 @@
-/**
- * presensi-ditolak.tsx
- * ---------------------------------------------------------------------------
- * Halaman Presensi Ditolak — HIMAFOR Attendance System
- * Diintegrasikan dengan sistem navigasi Expo Router & route aplikasi.
- * ---------------------------------------------------------------------------
- */
-
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HimaforHeader } from '@/components/himafor-header';
 
 export default function PresensiDitolakScreen() {
   const router = useRouter();
-  const { reason } = useLocalSearchParams<{ reason?: string }>();
+  const params = useLocalSearchParams<{
+    reason?: string | string[];
+    eventId?: string | string[];
+    eventName?: string | string[];
+  }>();
+
+  const reason = Array.isArray(params.reason) ? params.reason[0] : params.reason;
+  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
+  const eventName = Array.isArray(params.eventName)
+    ? params.eventName[0]
+    : params.eventName;
+
+  const retryAttendance = () => {
+    if (!eventId) {
+      router.replace('/kegiatan');
+      return;
+    }
+
+    router.replace({
+      pathname: '/presensi',
+      params: { eventId, eventName: eventName ?? '' },
+    });
+  };
 
   return (
-    <SafeAreaView className="flex-1 items-center bg-white">
-      <View className="w-full max-w-[430px] flex-1 bg-white">
-        <HimaforHeader />
-
-        <View className="flex-1 justify-center px-5">
-          {/* Bagian Icon & Keterangan Error */}
-          <View className="mb-8 items-center">
-            <View className="mb-6 h-[106px] w-[106px] items-center justify-center rounded-full bg-[#EAF2FB]">
-              <View className="h-[72px] w-[72px] items-center justify-center rounded-full border-[1.5px] border-blue bg-teal">
+    <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+      <View style={styles.app}>
+        <HimaforHeader compact showAvatar={false} showStatusIndicator />
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.message}>
+            <View style={styles.iconOuter}>
+              <View style={styles.iconInner}>
                 <Feather name="x" size={29} color="#101477" />
               </View>
             </View>
-            <Text className="mb-3 text-[26px] font-extrabold text-navy">
-              Presensi ditolak
-            </Text>
-            <Text className="text-center text-[14px] leading-[23px] text-muted">
+            <Text style={styles.title}>Presensi ditolak</Text>
+            <Text style={styles.reason}>
               {reason ||
                 'Verifikasi wajah tidak cocok. Pastikan pencahayaan cukup dan wajah terlihat jelas.'}
             </Text>
           </View>
 
-          {/* Tombol Aksi */}
-          <View className="gap-[11px]">
-            {/* Tombol Coba Lagi */}
+          <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.replace('/beranda')}
-              className="h-[51px] flex-row items-center justify-center gap-[9px] rounded-xl bg-navy active:opacity-[0.78]">
+              accessibilityLabel="Coba presensi lagi"
+              onPress={retryAttendance}
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
               <Feather name="rotate-ccw" size={18} color="#FFFFFF" />
-              <Text className="text-[14px] font-bold text-white">Coba lagi</Text>
+              <Text style={styles.primaryButtonText}>Coba lagi</Text>
             </Pressable>
 
-            {/* Tombol Hubungi Admin */}
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Hubungi admin melalui profil"
               onPress={() => router.push('/profil')}
-              className="h-[51px] flex-row items-center justify-center gap-[9px] rounded-xl border border-line bg-white active:opacity-[0.78]">
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
               <Feather name="message-circle" size={18} color="#101477" />
-              <Text className="text-[14px] font-bold text-navy">Hubungi admin</Text>
+              <Text style={styles.secondaryButtonText}>Hubungi admin</Text>
             </Pressable>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  app: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 430,
+    backgroundColor: '#FFFFFF',
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 30,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+  },
+  message: {
+    alignItems: 'center',
+  },
+  iconOuter: {
+    width: 106,
+    height: 106,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+    borderRadius: 53,
+    backgroundColor: '#EAF2FB',
+  },
+  iconInner: {
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#3289D1',
+    borderRadius: 36,
+    backgroundColor: '#39BFB7',
+  },
+  title: {
+    marginBottom: 12,
+    color: '#101477',
+    fontSize: 26,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  reason: {
+    color: '#7183A2',
+    fontSize: 14,
+    lineHeight: 23,
+    textAlign: 'center',
+  },
+  actions: {
+    gap: 12,
+  },
+  primaryButton: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#101477',
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  secondaryButton: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#DCE5F0',
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  secondaryButtonText: {
+    color: '#101477',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

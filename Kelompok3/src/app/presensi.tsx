@@ -771,18 +771,25 @@ export default function PresensiScreen() {
     () =>
       router.replace({
         pathname: '/presensi-tercatat' as any,
-        params: { title: resolvedEventName },
+        params: {
+          eventId: resolvedEventId || '',
+          eventName: resolvedEventName,
+        },
       }),
-    [router, resolvedEventName],
+    [router, resolvedEventId, resolvedEventName],
   );
 
   const handleFail = useCallback(
     (reason?: string) =>
       router.replace({
         pathname: '/presensi-ditolak' as any,
-        params: { reason: reason || 'Verifikasi wajah tidak cocok.' },
+        params: {
+          reason: reason || 'Verifikasi wajah tidak cocok.',
+          eventId: resolvedEventId || '',
+          eventName: resolvedEventName,
+        },
       }),
-    [router],
+    [router, resolvedEventId, resolvedEventName],
   );
 
   return (
