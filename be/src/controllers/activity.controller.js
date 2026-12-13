@@ -93,7 +93,7 @@ export const activityController = {
 
   async createEvent(req, res) {
     try {
-      const { nama, tanggal, jam, lokasi } = req.body;
+      const { nama, tanggal, jam, lokasi, agenda } = req.body;
       const date = parseDate(tanggal);
       const times = parseTimes(jam);
       if (typeof nama !== "string" || !nama.trim() || !date || !times) {
@@ -108,6 +108,7 @@ export const activityController = {
         tanggal: date,
         ...times,
         lokasi: typeof lokasi === "string" ? lokasi.trim() : "",
+        agenda: typeof agenda === "string" ? agenda.trim() : "",
       });
       return res.status(201).json({ success: true, data: toEventResponse(activity) });
     } catch (error) {
@@ -120,7 +121,7 @@ export const activityController = {
       if (!isValidId(req.params.id)) {
         return res.status(400).json({ success: false, message: "ID kegiatan tidak valid." });
       }
-      const { nama, tanggal, jam, lokasi } = req.body;
+      const { nama, tanggal, jam, lokasi, agenda } = req.body;
       const date = parseDate(tanggal);
       const times = parseTimes(jam);
       if (typeof nama !== "string" || !nama.trim() || !date || !times) {
@@ -137,6 +138,7 @@ export const activityController = {
           tanggal: date,
           ...times,
           lokasi: typeof lokasi === "string" ? lokasi.trim() : "",
+          agenda: typeof agenda === "string" ? agenda.trim() : "",
         },
         { new: true, runValidators: true },
       );

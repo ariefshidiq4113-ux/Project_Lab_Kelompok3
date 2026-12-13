@@ -34,6 +34,7 @@ import { useRouter } from "expo-router";
 import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
 import { API_BASE_URL } from "@/constants/api";
+import { getToken } from "@/services/auth.service";
 
 /* ============================== TYPES & DATA ============================== */
 
@@ -66,13 +67,15 @@ async function requestApi(path: string, init?: RequestInit): Promise<unknown> {
     throw new Error("EXPO_PUBLIC_API_URL belum dikonfigurasi.");
   }
 
+  const token = await getToken();
+  const headers = new Headers(init?.headers);
+  headers.set("Accept", "application/json");
+  if (init?.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers,
-    },
+    headers,
   });
   const payload: unknown = await response.json();
 

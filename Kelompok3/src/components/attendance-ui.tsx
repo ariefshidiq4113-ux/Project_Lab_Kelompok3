@@ -108,11 +108,25 @@ export type AttendanceRecord = {
   title: string;
   date: string;
   present: boolean;
+  statusLabel?: 'Hadir' | 'Terlambat' | 'Izin' | 'Tidak hadir';
+  activityId?: string;
 };
 
-export function HistoryCard({ record }: { record: AttendanceRecord }) {
+export function HistoryCard({
+  record,
+  onPress,
+}: {
+  record: AttendanceRecord;
+  onPress?: () => void;
+}) {
+  const isExcused = record.statusLabel === 'Izin';
   return (
-    <View style={styles.historyCard}>
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={onPress ? { disabled: false } : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.historyCard, pressed && onPress && styles.pressed]}>
       <View style={styles.historyCopy}>
         <Text style={styles.historyTitle} numberOfLines={1}>
           {record.title}
@@ -122,22 +136,30 @@ export function HistoryCard({ record }: { record: AttendanceRecord }) {
       <View
         style={[
           styles.badge,
-          record.present ? styles.presentBadge : styles.absentBadge,
+          record.present
+            ? styles.presentBadge
+            : isExcused
+              ? styles.excusedBadge
+              : styles.absentBadge,
         ]}>
         <Feather
-          name={record.present ? 'check' : 'minus'}
+          name={record.present ? 'check' : isExcused ? 'info' : 'minus'}
           size={12}
-          color={record.present ? '#008B88' : COLORS.navy}
+          color={record.present ? '#008B88' : isExcused ? '#9A6700' : COLORS.navy}
         />
         <Text
           style={[
             styles.badgeText,
-            record.present ? styles.presentText : styles.absentText,
+            record.present
+              ? styles.presentText
+              : isExcused
+                ? styles.excusedText
+                : styles.absentText,
           ]}>
-          {record.present ? 'Hadir' : 'Tidak hadir'}
+          {record.statusLabel ?? (record.present ? 'Hadir' : 'Tidak hadir')}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -273,6 +295,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -283,6 +306,9 @@ const styles = StyleSheet.create({
   absentBadge: {
     backgroundColor: '#ECEEF9',
   },
+  excusedBadge: {
+    backgroundColor: '#FFF1D6',
+  },
   badgeText: {
     fontSize: 10,
     fontWeight: '600',
@@ -292,6 +318,9 @@ const styles = StyleSheet.create({
   },
   absentText: {
     color: COLORS.navy,
+  },
+  excusedText: {
+    color: '#9A6700',
   },
   pressed: {
     opacity: 0.82,

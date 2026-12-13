@@ -23,3 +23,10 @@ export const requireAuth = (req, res, next) => {
     return res.status(401).json({ message: "Token tidak valid atau sudah kedaluwarsa." });
   }
 };
+
+export const requireAdmin = (req, res, next) => {
+  if (!req.isAdmin) {
+    return res.status(403).json({ message: "Hanya admin yang dapat mengubah kegiatan." });
+  }
+  next();
+};
