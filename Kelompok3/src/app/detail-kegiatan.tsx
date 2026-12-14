@@ -1,8 +1,15 @@
+import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiFetch } from '@/constants/api';
 import { getToken } from '@/services/auth.service';
@@ -65,26 +72,13 @@ function DetailRow({
   icon,
   label,
 }: {
-  icon: 'calendar_month' | 'access_time' | 'location_on';
+  icon: keyof typeof Feather.glyphMap;
   label: string;
 }) {
   return (
     <View style={styles.detailRow}>
       <View style={styles.detailIcon}>
-        <SymbolView
-          name={{
-            ios:
-              icon === 'calendar_month'
-                ? 'calendar'
-                : icon === 'access_time'
-                  ? 'clock'
-                  : 'mappin.and.ellipse',
-            android: icon,
-            web: icon,
-          }}
-          size={20}
-          tintColor={COLORS.navy}
-        />
+        <Feather name={icon} size={18} color={COLORS.navy} />
       </View>
       <Text style={styles.detailText}>{label}</Text>
     </View>
@@ -92,6 +86,7 @@ function DetailRow({
 }
 
 export default function DetailKegiatanScreen() {
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     id?: string;
     title?: string;
@@ -184,7 +179,7 @@ export default function DetailKegiatanScreen() {
         : 'PRESENSI BELUM DIBUKA';
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.app}>
         <View style={styles.header}>
           <Pressable
@@ -192,18 +187,17 @@ export default function DetailKegiatanScreen() {
             accessibilityLabel="Kembali"
             onPress={() => router.back()}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-            <SymbolView
-              name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
-              size={22}
-              tintColor={COLORS.navy}
-            />
+            <Feather name="arrow-left" size={20} color={COLORS.navy} />
           </Pressable>
           <Text style={styles.headerTitle}>Detail Kegiatan</Text>
         </View>
 
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 24) + 24 },
+          ]}
           showsVerticalScrollIndicator={false}>
           <View style={styles.eventCard}>
             <View style={[styles.statusBadge, styles.eventStatusBadge, stateBadgeStyle]}>
@@ -211,9 +205,9 @@ export default function DetailKegiatanScreen() {
             </View>
             <Text style={styles.eventTitle}>{title}</Text>
             <View style={styles.details}>
-              <DetailRow icon="calendar_month" label={formatDate(date)} />
-              <DetailRow icon="access_time" label={time.replace(/\s*-\s*/, '–')} />
-              <DetailRow icon="location_on" label={venue} />
+              <DetailRow icon="calendar" label={formatDate(date)} />
+              <DetailRow icon="clock" label={time.replace(/\s*-\s*/, '–')} />
+              <DetailRow icon="map-pin" label={venue} />
             </View>
           </View>
 
@@ -230,12 +224,9 @@ export default function DetailKegiatanScreen() {
               </Text>
             </View>
           </View>
-        </ScrollView>
 
-        <View style={styles.footer}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canAttend }}
+          <TouchableOpacity
+            activeOpacity={0.8}
             disabled={!canAttend}
             onPress={() =>
               router.push({
@@ -246,29 +237,28 @@ export default function DetailKegiatanScreen() {
                 },
               })
             }
-            style={({ pressed }) => [
+            style={[
               styles.attendanceButton,
               !canAttend && styles.attendanceButtonDisabled,
-              pressed && styles.pressed,
             ]}>
             <Text style={styles.attendanceButtonText}>{buttonLabel}</Text>
-          </Pressable>
-        </View>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  root: {
     flex: 1,
-    alignItems: 'center',
-    backgroundColor: COLORS.background,
+    backgroundColor: '#FFFFFF',
   },
   app: {
     flex: 1,
     width: '100%',
     maxWidth: 430,
+    alignSelf: 'center',
     backgroundColor: COLORS.background,
   },
   header: {
@@ -300,7 +290,6 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 20,
     paddingTop: 24,
-    paddingBottom: 100,
   },
   eventCard: {
     padding: 20,
@@ -390,34 +379,23 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: '#FFFFFF',
   },
-  footer: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    left: 0,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: '#FFFFFF',
-    zIndex: 1,
-    elevation: 4,
-  },
   attendanceButton: {
-    minHeight: 48,
+    height: 52,
+    marginTop: 8,
+    borderRadius: 12,
+    backgroundColor: '#101477',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: COLORS.navy,
+    paddingHorizontal: 16,
   },
   attendanceButtonDisabled: {
-    opacity: 0.55,
+    opacity: 0.65,
   },
   attendanceButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.75,

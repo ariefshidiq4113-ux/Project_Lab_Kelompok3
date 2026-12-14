@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { Activity, AttendanceRecord } from '@/components/attendance-ui';
 
@@ -27,14 +27,14 @@ export function ActivityCard({
 }) {
   const status = ACTIVITY_STATUS[activity.state];
   return (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={0.82}
       accessibilityRole="button"
       accessibilityLabel={`${activity.title}, ${activity.date}, ${status.label}`}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.activityCard,
         activity.state === 'open' && styles.activityCardOpen,
-        pressed && styles.pressed,
       ]}>
       <View style={styles.activityHeader}>
         <View style={[styles.calendarTile, activity.state === 'open' && styles.calendarTileOpen]}>
@@ -66,7 +66,7 @@ export function ActivityCard({
         <View style={[styles.statusDot, { backgroundColor: status.dot }]} />
         <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 }
 
@@ -79,12 +79,12 @@ export function HistoryCard({
 }) {
   const isExcused = record.statusLabel === 'Izin';
   return (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={onPress ? 0.82 : 1}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={onPress ? { disabled: false } : undefined}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.historyCard, pressed && onPress && styles.pressed]}>
+      style={styles.historyCard}>
       <View style={styles.historyCopy}>
         <Text style={styles.historyTitle} numberOfLines={1}>
           {record.title}
@@ -117,7 +117,7 @@ export function HistoryCard({
           {record.statusLabel ?? (record.present ? 'Hadir' : 'Tidak hadir')}
         </Text>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 }
 
@@ -259,8 +259,5 @@ const styles = StyleSheet.create({
   },
   excusedText: {
     color: '#9A6700',
-  },
-  pressed: {
-    opacity: 0.82,
   },
 });

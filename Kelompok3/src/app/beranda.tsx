@@ -1,10 +1,16 @@
+import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
-import { apiFetch } from '@/constants/api';
 import { MainScreen } from '@/components/main-screen';
+import { apiFetch } from '@/constants/api';
 import { getMember, getToken } from '@/services/auth.service';
 
 interface ActivityResponse {
@@ -61,9 +67,9 @@ export default function BerandaScreen() {
   const [loading, setLoading] = useState(true);
 
   function getShortName(fullName: string): string {
-  const words = fullName.trim().split(/\s+/);
-  return words.slice(0, 2).join(' ') || 'Anggota';
-}
+    const words = fullName.trim().split(/\s+/);
+    return words.slice(0, 2).join(' ') || 'Anggota';
+  }
 
   const loadData = useCallback(async () => {
     try {
@@ -119,7 +125,7 @@ export default function BerandaScreen() {
     }, [loadData]),
   );
 
- const todayActivity = useMemo(() => {
+  const todayActivity = useMemo(() => {
     if (!activities.length) return null;
 
     const now = new Date();
@@ -252,27 +258,28 @@ export default function BerandaScreen() {
                 : 'Data kegiatan belum tersedia'}
             </Text>
           </View>
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.8}
             accessibilityRole="button"
             disabled={!todayActivity || loading || alreadyAttendedToday}
             onPress={handlePressPresensi}
-            style={({ pressed }) => [
+            style={[
               styles.attendanceButton,
               alreadyAttendedToday && styles.attendanceButtonDone,
               (!todayActivity || loading) && styles.attendanceButtonDisabled,
-              pressed && !alreadyAttendedToday && styles.pressed,
             ]}>
             <Text style={styles.attendanceButtonText}>
               {alreadyAttendedToday ? 'SUDAH PRESENSI' : 'PRESENSI'}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
 
         <Text style={[styles.sectionHeading, styles.upcomingHeading]}>Kegiatan mendatang</Text>
         {upcomingActivities.length > 0 ? (
           upcomingActivities.map((activity) => (
-            <Pressable
+            <TouchableOpacity
               key={activity.id}
+              activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityLabel={`${activity.nama}, ${formatActivityDate(activity.tanggal)}`}
               onPress={() =>
@@ -289,13 +296,9 @@ export default function BerandaScreen() {
                   },
                 })
               }
-              style={({ pressed }) => [styles.upcomingCard, pressed && styles.pressed]}>
+              style={styles.upcomingCard}>
               <View style={styles.calendarTile}>
-                <SymbolView
-                  name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
-                  size={23}
-                  tintColor={COLORS.navy}
-                />
+                <Feather name="calendar" size={21} color={COLORS.navy} />
               </View>
               <View style={styles.upcomingCopy}>
                 <Text style={styles.upcomingTitle} numberOfLines={1}>
@@ -303,7 +306,7 @@ export default function BerandaScreen() {
                 </Text>
                 <Text style={styles.upcomingDate}>{formatActivityDate(activity.tanggal)}</Text>
               </View>
-            </Pressable>
+            </TouchableOpacity>
           ))
         ) : (
           <View style={styles.emptyCard}>
@@ -457,6 +460,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
+    textAlign: 'center',
   },
   attendanceButtonDisabled: {
     opacity: 0.5,
@@ -478,11 +482,6 @@ const styles = StyleSheet.create({
   },
   upcomingHeading: {
     marginBottom: 12,
-  },
-  upcomingCardWrap: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
-    width: '100%',
   },
   upcomingCard: {
     minHeight: 80,
@@ -518,8 +517,5 @@ const styles = StyleSheet.create({
   upcomingDate: {
     color: COLORS.muted,
     fontSize: 12,
-  },
-  pressed: {
-    opacity: 0.75,
   },
 });
