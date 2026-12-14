@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiFetch } from '@/constants/api';
+import { API_BASE_URL } from '@/constants/api';
 import { getToken } from '@/services/auth.service';
 
 interface ActivityDetail {
@@ -102,22 +102,27 @@ export default function DetailKegiatanScreen() {
   const [alreadyAttended, setAlreadyAttended] = useState(false);
 
   useEffect(() => {
-    if (!activityId) return;
+    if (!activityId || !API_BASE_URL) return;
     let active = true;
 
     const loadActivity = async () => {
       try {
         const token = await getToken();
         const [detailRes, historyRes] = await Promise.all([
-          apiFetch(`/activities/${encodeURIComponent(activityId)}`),
+          fetch(`${API_BASE_URL}/activities/${encodeURIComponent(activityId)}`, {
+            headers: { Accept: 'application/json' },
+          }),
           token
-            ? apiFetch('/attendance/my-history', {
-                headers: { Authorization: `Bearer ${token}` },
+            ? fetch(`${API_BASE_URL}/attendance/my-history`, {
+                headers: {
+                  Accept: 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
               })
             : Promise.resolve(null),
         ]);
 
-        const detailPayload = await detailRes.json();
+        const detailPayload = await detailRes.json().catch(() => null);
         if (active && detailRes.ok && detailPayload?.success && detailPayload.data) {
           setActivity(detailPayload.data as ActivityDetail);
         }
@@ -159,8 +164,11 @@ export default function DetailKegiatanScreen() {
   const canAttend = isOpen && !alreadyAttended;
   const statusLabel =
     state === 'selesai' ? 'Selesai' : isOpen ? 'Dibuka' : 'Belum Dibuka';
-  const venue = activity?.lokasi || params.venue || 'Belum ditentukan';
-  const agenda = activity?.agenda || params.agenda || 'Informasi agenda belum tersedia.';
+  const venue = activity?.lokasi?.trim() || params.venue?.trim() || 'Belum ditentukan';
+  const agenda =
+    activity?.agenda?.trim() ||
+    (params.agenda && params.agenda !== '-' ? params.agenda.trim() : '') ||
+    'Informasi agenda belum tersedia.';
 
   const stateBadgeStyle = useMemo(
     () => ({
