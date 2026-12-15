@@ -80,7 +80,7 @@ function getAppRedirectUri(): string {
     return typeof window !== 'undefined' ? window.location.origin : '';
   }
 
-  // 1. Coba dari Constants.linkingUri (bawaan Expo Go: exp://...)
+  // Expo Go: Constants.linkingUri berisi exp://IP:PORT/--/
   if (
     Constants.linkingUri &&
     (Constants.linkingUri.startsWith('exp://') || Constants.linkingUri.startsWith('exps://'))
@@ -88,22 +88,14 @@ function getAppRedirectUri(): string {
     return Constants.linkingUri.replace(/\/--(\/.*)?$/, '').replace(/\/+$/, '');
   }
 
-  // 2. Coba dari hostUri dev server (Expo Go: exp://IP:PORT)
+  // Expo Go: hostUri tersedia di dev server
   const hostUri = Constants.expoConfig?.hostUri;
   if (hostUri) {
     return `exp://${hostUri.replace(/\/+$/, '')}`;
   }
 
-  // 3. Coba Linking.createURL dengan scheme eksplisit 'exp'
-  try {
-    const expUrl = Linking.createURL('', { scheme: 'exp' });
-    if (expUrl.startsWith('exp://') || expUrl.startsWith('exps://')) {
-      return expUrl.replace(/\/+$/, '');
-    }
-  } catch {}
-
-  // 4. Standalone APK build (kelompok3://)
-  return Linking.createURL('', { scheme: 'kelompok3' });
+  // Development build / standalone — pakai custom scheme
+  return 'kelompok3://';
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
