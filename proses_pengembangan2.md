@@ -239,4 +239,4 @@ https://github.com/user-attachments/assets/fd8228e1-6c30-4eee-9b58-020e2dbf2d85
 ![alt text](<WhatsApp Video 2026-11-27 at 9.21.52 AM.gif>)
 
 ### fitur Liveness AI
-[![alt text]](https://drive.google.com/file/d/18lkuiEy0dXhNgLz_kO2E80RKcvG0r7Ib/view?usp=drive_link)
+[![fitur liveness AI]](https://drive.google.com/file/d/18lkuiEy0dXhNgLz_kO2E80RKcvG0r7Ib/view?usp=drive_link)
