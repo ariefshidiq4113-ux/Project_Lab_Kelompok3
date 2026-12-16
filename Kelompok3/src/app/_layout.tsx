@@ -1,34 +1,53 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
-import { useColorScheme } from "react-native";
+import React, { useEffect } from "react";
+import { Platform, Text, TextInput, useColorScheme } from "react-native";
 
 import "@/global.css";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
-import { Text, TextInput } from 'react-native';
 
-// Nonaktifkan font scaling sistem secara global agar teks tidak terpotong di halaman User maupun Admin
-const TextAny = Text as any;
-if (TextAny.defaultProps == null) {
-  TextAny.defaultProps = {};
-}
-TextAny.defaultProps.allowFontScaling = false;
+// Override Text.render & TextInput.render (kompatibel dengan React 19 + NativeWind v4)
+// 1. Paksa allowFontScaling=false agar ukuran font sistem tidak merusak layout
+// 2. Kunci fontFamily Android ke 'sans-serif' (Roboto) agar font tema HP kustom tidak memotong huruf terakhir
+const androidDefaultFont = Platform.OS === "android" ? { fontFamily: "sans-serif" } : {};
 
-const TextInputAny = TextInput as any;
-if (TextInputAny.defaultProps == null) {
-  TextInputAny.defaultProps = {};
+const oldTextRender = (Text as any).render;
+if (typeof oldTextRender === "function") {
+  (Text as any).render = function (props: any, ref: any) {
+    return oldTextRender.call(
+      this,
+      {
+        ...props,
+        allowFontScaling: false,
+        style: [{ includeFontPadding: false }, androidDefaultFont, props?.style],
+      },
+      ref
+    );
+  };
 }
-TextInputAny.defaultProps.allowFontScaling = false;
+
+const oldTextInputRender = (TextInput as any).render;
+if (typeof oldTextInputRender === "function") {
+  (TextInput as any).render = function (props: any, ref: any) {
+    return oldTextInputRender.call(
+      this,
+      {
+        ...props,
+        allowFontScaling: false,
+        style: [{ includeFontPadding: false }, androidDefaultFont, props?.style],
+      },
+      ref
+    );
+  };
+}
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
 
-  // <-- 2. Tambahkan blok useEffect ini
   useEffect(() => {
-    // Sembunyikan splash screen native setelah root layout dimuat
     SplashScreen.hideAsync();
   }, []);
 
