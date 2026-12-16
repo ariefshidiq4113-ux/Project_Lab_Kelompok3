@@ -6,6 +6,20 @@ import { useColorScheme } from "react-native";
 import "@/global.css";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
+import { Text, TextInput } from 'react-native';
+
+// Nonaktifkan font scaling sistem secara global agar teks tidak terpotong di halaman User maupun Admin
+const TextAny = Text as any;
+if (TextAny.defaultProps == null) {
+  TextAny.defaultProps = {};
+}
+TextAny.defaultProps.allowFontScaling = false;
+
+const TextInputAny = TextInput as any;
+if (TextInputAny.defaultProps == null) {
+  TextInputAny.defaultProps = {};
+}
+TextInputAny.defaultProps.allowFontScaling = false;
 
 SplashScreen.preventAutoHideAsync();
 
