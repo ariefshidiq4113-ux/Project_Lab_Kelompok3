@@ -94,8 +94,8 @@ function getAppRedirectUri(): string {
     return `exp://${hostUri.replace(/\/+$/, '')}`;
   }
 
-  // Development build / standalone — pakai custom scheme
-  return 'kelompok3://';
+  // Development build / standalone — pakai custom scheme dari app.json
+  return 'smart-attendance-himafor://';
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
