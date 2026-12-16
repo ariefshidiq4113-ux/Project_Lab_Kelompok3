@@ -4,11 +4,11 @@
     "slug": "Smart-Attendance-HIMAFOR",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/HIMAFACE.jpeg",
+    "icon": "./assets/images/HIMAFACE.png",
     "scheme": "smart-attendance-himafor",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/ioslogo.jpeg",
+      "icon": "./assets/ioslogo.png",
       "infoPlist": {
         "NSCameraUsageDescription": "Izinkan aplikasi Absensi Pintar HIMAFOR menggunakan kamera untuk verifikasi presensi."
       }
@@ -16,7 +16,7 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/HIMAFACE.jpeg"
+        "foregroundImage": "./assets/images/HIMAFACE.png"
       },
       "predictiveBackGestureEnabled": false,
       "intentFilters": [
