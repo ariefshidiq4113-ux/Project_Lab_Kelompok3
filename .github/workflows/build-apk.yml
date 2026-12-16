@@ -12,12 +12,12 @@ on:
           - release
           - debug
       api_url:
-        description: 'Override EXPO_PUBLIC_API_URL (opsional, misal URL Cloudflare Tunnel/ngrok terbaru)'
+        description: 'Override EXPO_PUBLIC_API_URL (default produksi: https://hima.sibernotelm.my.id)'
         required: false
-        default: ''
+        default: 'https://hima.sibernotelm.my.id'
         type: string
       architectures:
-        description: 'Arsitektur CPU target (kosongkan/default untuk HP Android modern + lama)'
+        description: 'Arsitektur CPU target (default untuk HP Android modern + lama)'
         required: true
         default: 'arm64-v8a,armeabi-v7a'
         type: string
@@ -76,12 +76,19 @@ jobs:
 
           {
             echo "EXPO_PUBLIC_API_URL=$API_URL"
+            echo "EXPO_PUBLIC_API_URL_NATIVE=$API_URL"
+            echo "EXPO_PUBLIC_API_URL_WEB=$API_URL"
             echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
             echo "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=$GOOGLE_ANDROID_CLIENT_ID"
           } > .env
 
       - name: Expo Prebuild (Android)
         run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Copy TFLite model to native Android assets
+        run: |
+          mkdir -p android/app/src/main/assets/models
+          cp assets/models/liveness.tflite android/app/src/main/assets/models/liveness.tflite
 
       - name: Build Android APK
         run: |

@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { Asset } from 'expo-asset';
+import { useCallback, useEffect, useState } from 'react';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { predictLiveness } from '@/services/liveness-model';
 import type { LivenessInference, LivenessPrediction } from '@/services/liveness-inference';
@@ -19,20 +20,56 @@ function useExpoGoLivenessInference(): LivenessInference {
 }
 
 function useNativeLivenessInference(): LivenessInference {
-  // Lazy require agar react-native-fast-tflite / NitroModules tidak dijalankan di Expo Go
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { useTensorflowModel } = require('react-native-fast-tflite');
-  const plugin = useTensorflowModel(livenessModelAsset, []);
+  const [model, setModel] = useState<any>(null);
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    void (async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { loadTensorflowModel } = require('react-native-fast-tflite');
+
+        let modelUrl = 'file:///android_asset/models/liveness.tflite';
+        try {
+          const asset = await Asset.fromModule(livenessModelAsset).downloadAsync();
+          if (asset.localUri?.startsWith('file://')) {
+            modelUrl = asset.localUri;
+          }
+        } catch {
+          // Gunakan fallback file:///android_asset/models/liveness.tflite jika downloadAsync gagal di release
+        }
+
+        const loadedModel = await loadTensorflowModel({ url: modelUrl }, []);
+        if (active) {
+          setModel(loadedModel);
+          setLoading(false);
+        }
+      } catch (loadError) {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : String(loadError));
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const predict = useCallback(async (samples: number[]): Promise<LivenessPrediction> => {
-    if (plugin.state !== 'loaded') {
+    if (!model) {
       throw new Error('Model liveness belum selesai dimuat.');
     }
-    return predictLiveness(plugin.model, samples);
-  }, [plugin]);
+    return predictLiveness(model, samples);
+  }, [model]);
 
   return {
-    state: plugin.state === 'loaded' ? 'ready' as const : plugin.state,
-    error: plugin.state === 'error' ? plugin.error.message : undefined,
+    state: model ? 'ready' : loading ? 'loading' : 'error',
+    error,
     predict,
   };
 }
