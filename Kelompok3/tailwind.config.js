@@ -35,6 +35,12 @@ module.exports = {
         divider: '#F3F4F6',
         'card-line': '#E5E7EB',
       },
+      fontFamily: {
+        sans: ['PlusJakartaSans_400Regular'],
+        medium: ['PlusJakartaSans_500Medium'],
+        semibold: ['PlusJakartaSans_600SemiBold'],
+        bold: ['PlusJakartaSans_700Bold'],
+      },
     },
   },
   plugins: [],

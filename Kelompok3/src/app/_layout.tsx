@@ -1,55 +1,84 @@
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  useFonts,
+} from "@expo-google-fonts/plus-jakarta-sans";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
-import { Platform, Text, TextInput, useColorScheme } from "react-native";
+import { StyleSheet, Text, TextInput, useColorScheme } from "react-native";
 
 import "@/global.css";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
-// Override Text.render & TextInput.render (kompatibel dengan React 19 + NativeWind v4)
-// 1. Paksa allowFontScaling=false agar ukuran font sistem tidak merusak layout
-// 2. Kunci fontFamily Android ke 'sans-serif' (Roboto) agar font tema HP kustom tidak memotong huruf terakhir
-const androidDefaultFont = Platform.OS === "android" ? { fontFamily: "sans-serif" } : {};
+// Patch global untuk React 19 + React Native 0.88 (Fabric) + NativeWind v4
+// Memaksa semua <Text> dan <TextInput> memakai font TTF aplikasi agar tidak terpotong font sistem HP
+const defaultTextStyle = StyleSheet.create({
+  text: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    includeFontPadding: false,
+  },
+});
 
-const oldTextRender = (Text as any).render;
-if (typeof oldTextRender === "function") {
-  (Text as any).render = function (props: any, ref: any) {
-    return oldTextRender.call(
-      this,
-      {
-        ...props,
-        allowFontScaling: false,
-        style: [{ includeFontPadding: false }, androidDefaultFont, props?.style],
-      },
-      ref
-    );
-  };
-}
+const patchComponent = (Component: any) => {
+  const originalRender = Component.render;
+  if (typeof originalRender === "function") {
+    Component.render = function (props: any, ref: any) {
+      return originalRender.call(
+        this,
+        {
+          ...props,
+          allowFontScaling: false,
+          style: [defaultTextStyle.text, props?.style],
+        },
+        ref
+      );
+    };
+    return;
+  }
 
-const oldTextInputRender = (TextInput as any).render;
-if (typeof oldTextInputRender === "function") {
-  (TextInput as any).render = function (props: any, ref: any) {
-    return oldTextInputRender.call(
-      this,
-      {
-        ...props,
-        allowFontScaling: false,
-        style: [{ includeFontPadding: false }, androidDefaultFont, props?.style],
-      },
-      ref
-    );
-  };
-}
+  // Fallback untuk React 19 exotic/functional component
+  if (Component.$$typeof && typeof Component.type === "function") {
+    const originalType = Component.type;
+    Component.type = function (props: any, ref: any) {
+      return originalType(
+        {
+          ...props,
+          allowFontScaling: false,
+          style: [defaultTextStyle.text, props?.style],
+        },
+        ref
+      );
+    };
+  }
+};
+
+patchComponent(Text);
+patchComponent(TextInput);
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+  });
 
   useEffect(() => {
-    SplashScreen.hideAsync();
-  }, []);
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
