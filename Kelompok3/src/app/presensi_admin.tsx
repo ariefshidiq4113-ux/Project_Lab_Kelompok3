@@ -9,7 +9,7 @@
  *  - [CREATE] : Tombol "Catat kehadiran" untuk menambah data kehadiran manual.
  *  - [UPDATE] : Tombol ganti status (Hadir / Terlambat / Izin) pada setiap anggota.
  *  - [DELETE] : Tombol hapus kehadiran anggota dari daftar sesi aktif.
- *  - Ekspor data (Excel / PDF placeholder).
+ *  - Ekspor data (Excel / PDF) terhubung ke helper export.
  * ---------------------------------------------------------------------------
  */
 
@@ -31,6 +31,7 @@ import { useFocusEffect } from "expo-router";
 import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
 import { API_BASE_URL } from "@/constants/api";
+import { exportRekapToExcel, exportRekapToPDF } from "@/utils/exprt-rekaap";
 
 /* ============================== TYPES & DATA ============================== */
 
@@ -238,16 +239,21 @@ function SessionCard({ session, isOpen, onToggle }: SessionCardProps) {
 function ExportButton({
   label,
   icon,
+  disabled,
   onPress,
 }: {
   label: string;
   icon: keyof typeof Feather.glyphMap;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      className="flex-1 flex-row items-center justify-center rounded-2xl border border-[#E3E8F3] bg-white py-4 active:bg-[#F3F6FC]"
+      disabled={disabled}
+      className={`flex-1 flex-row items-center justify-center rounded-2xl border border-[#E3E8F3] bg-white py-4 ${
+        disabled ? "opacity-60" : "active:bg-[#F3F6FC]"
+      }`}
     >
       <Feather name={icon} size={16} color="#2F63B0" />
       <Text className="ml-2 text-sm font-semibold text-[#2F63B0]">{label}</Text>
@@ -264,7 +270,6 @@ interface AttendanceCardProps {
 function AttendanceCard({ item, onChangeStatus, onDelete }: AttendanceCardProps) {
   return (
     <View className="mb-3 rounded-2xl border border-[#E3E8F3] bg-white p-4">
-      {/* Baris Atas: Identitas & Tombol Hapus */}
       <View className="flex-row items-start justify-between">
         <View className="flex-1 flex-row items-center pr-2">
           <View className="h-12 w-12 items-center justify-center rounded-full bg-[#E8EEFB]">
@@ -287,7 +292,6 @@ function AttendanceCard({ item, onChangeStatus, onDelete }: AttendanceCardProps)
 
       <View className="my-3 h-px bg-[#EDF0F7]" />
 
-      {/* Waktu & Tombol Status (bisa diklik untuk ubah status) */}
       <View className="flex-row items-center justify-between">
         <View className="flex-row items-center">
           <Feather name="clock" size={14} color="#8A94A6" />
@@ -327,7 +331,13 @@ interface AddAttendanceModalProps {
   onSubmit: (memberId: string, status: AttendanceStatus) => Promise<boolean>;
 }
 
-function AddAttendanceModal({ visible, members, submitting, onClose, onSubmit }: AddAttendanceModalProps) {
+function AddAttendanceModal({
+  visible,
+  members,
+  submitting,
+  onClose,
+  onSubmit,
+}: AddAttendanceModalProps) {
   const [query, setQuery] = useState("");
   const [memberId, setMemberId] = useState("");
   const [status, setStatus] = useState<AttendanceStatus>("hadir");
@@ -459,6 +469,7 @@ export default function PresensiFix() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [membersError, setMembersError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [exporting, setExporting] = useState<"Excel" | "PDF" | null>(null);
   const isOpen = selectedEvent?.status === "dibuka";
 
   const totalLabel = useMemo(() => `${records.length} anggota`, [records.length]);
@@ -654,8 +665,50 @@ export default function PresensiFix() {
     ]);
   };
 
-  const handleExport = (type: "Excel" | "PDF") => {
-    Alert.alert(`Ekspor ${type}`, `Rekap kehadiran akan diekspor ke ${type}.`);
+  const handleExport = async (type: "Excel" | "PDF") => {
+    if (!selectedEvent || records.length === 0) {
+      Alert.alert("Tidak ada data", "Belum ada catatan kehadiran untuk diekspor pada sesi ini.");
+      return;
+    }
+
+    const totalHadir = records.filter((r) => r.status === "hadir").length;
+    const totalTerlambat = records.filter((r) => r.status === "terlambat").length;
+    const totalIzin = records.filter((r) => r.status === "izin").length;
+
+    const payload = {
+      kegiatanLabel: selectedEvent.judul,
+      periodeLabel: `${selectedEvent.tanggal} (${selectedEvent.jam})`,
+      summary: {
+        totalEvents: 1,
+        hadir: totalHadir,
+        terlambat: totalTerlambat,
+        tidakHadir: totalIzin,
+        persen: Math.round(((totalHadir + totalTerlambat) / records.length) * 100),
+      },
+      memberRecaps: records.map((r) => ({
+        member: { id: r.memberId, nama: `${r.nama} (${r.waktu})` },
+        hadir: r.status === "hadir" ? 1 : 0,
+        terlambat: r.status === "terlambat" ? 1 : 0,
+        tidakHadir: r.status === "izin" ? 1 : 0,
+        persen: r.status === "izin" ? 0 : 100,
+      })),
+    };
+
+    try {
+      setExporting(type);
+      if (type === "Excel") {
+        await exportRekapToExcel(payload);
+      } else {
+        await exportRekapToPDF(payload);
+      }
+    } catch (error) {
+      Alert.alert(
+        `Ekspor ${type} gagal`,
+        error instanceof Error ? error.message : `Tidak dapat membuat file ${type}.`,
+      );
+    } finally {
+      setExporting(null);
+    }
   };
 
   return (
@@ -721,8 +774,18 @@ export default function PresensiFix() {
           ) : null}
 
           <View className="mt-4 flex-row gap-3">
-            <ExportButton label="Ekspor Excel" icon="file-text" onPress={() => handleExport("Excel")} />
-            <ExportButton label="Ekspor PDF" icon="file" onPress={() => handleExport("PDF")} />
+            <ExportButton
+              label={exporting === "Excel" ? "Memproses..." : "Ekspor Excel"}
+              icon="file-text"
+              disabled={exporting !== null}
+              onPress={() => void handleExport("Excel")}
+            />
+            <ExportButton
+              label={exporting === "PDF" ? "Memproses..." : "Ekspor PDF"}
+              icon="file"
+              disabled={exporting !== null}
+              onPress={() => void handleExport("PDF")}
+            />
           </View>
 
           <Pressable

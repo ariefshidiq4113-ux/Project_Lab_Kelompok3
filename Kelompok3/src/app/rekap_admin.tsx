@@ -31,6 +31,7 @@ import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
 import { API_BASE_URL } from "@/constants/api";
 import { exportRekapToExcel, exportRekapToPDF } from "@/utils/exprt-rekaap";
+import { useFocusEffect } from "expo-router";
 
 /* ============================== TYPES & DATA ============================== */
 
@@ -457,9 +458,11 @@ export default function RekapFix() {
     }
   }, [loadEvents, loadRecap]);
 
-  useEffect(() => {
-    void Promise.resolve().then(refreshData);
-  }, [refreshData]);
+  useFocusEffect(
+  useCallback(() => {
+    void refreshData();
+  }, [refreshData]),
+);
 
   /* ---------- Aksi ---------- */
 

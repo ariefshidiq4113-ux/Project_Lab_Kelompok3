@@ -344,7 +344,7 @@ function StepLiveness({ onDone }: { onDone: () => void }) {
 
   const handleEyeAspectRatio = useCallback(
     (value: number | null) => {
-      if (prediction?.isLive) return;
+      if (prediction?.isLive || predictionStarted.current) return;
 
       if (value === null) {
         setEyeReady(false);
@@ -371,7 +371,7 @@ function StepLiveness({ onDone }: { onDone: () => void }) {
   );
 
   const handleSimulateSample = useCallback(() => {
-    if (prediction?.isLive || predicting) return;
+    if (prediction?.isLive || predicting || predictionStarted.current) return;
     setEyeReady(true);
     setPredictionError(null);
     setSamples((current) => {
@@ -476,10 +476,18 @@ function StepCocokkan({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const lastCaptureAt = useRef(0);
   const submittedRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const handleCaptureEmbedding = useCallback(
     (vector: number[] | null) => {
-      if (!vector || matching || submittedRef.current) return;
+      if (!vector || matching || submittedRef.current || !isMountedRef.current) return;
       const now = Date.now();
       if (now - lastCaptureAt.current < 220) return;
       lastCaptureAt.current = now;
@@ -501,6 +509,8 @@ function StepCocokkan({
 
       try {
         const [member, token] = await Promise.all([getMember(), getToken()]);
+        if (!isMountedRef.current) return;
+
         if (!member?.id || !token || !eventId) {
           setMatching(false);
           onFail('Sesi login atau data kegiatan tidak valid.');
@@ -518,6 +528,8 @@ function StepCocokkan({
         });
 
         const verifyPayload = await verifyRes.json().catch(() => ({}));
+        if (!isMountedRef.current) return;
+
         if (!verifyRes.ok || !verifyPayload?.matched) {
           setMatching(false);
           onFail(
@@ -551,6 +563,8 @@ function StepCocokkan({
         });
 
         const attendancePayload = await attendanceRes.json().catch(() => ({}));
+        if (!isMountedRef.current) return;
+
         if (attendanceRes.ok && attendancePayload?.success) {
           setMatching(false);
           onSuccess(statusPresensi);
@@ -575,6 +589,7 @@ function StepCocokkan({
           }`,
         );
       } catch {
+        if (!isMountedRef.current) return;
         setMatching(false);
         setErrorMessage('Gagal terhubung ke server.');
         setStatusNote('Terjadi gangguan jaringan. Tekan tombol untuk mengulang.');

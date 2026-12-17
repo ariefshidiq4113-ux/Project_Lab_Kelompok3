@@ -101,12 +101,12 @@ export default function BerandaScreen() {
           const hadirCount = historyList.filter(
             (item) => item.status === 'Hadir' || item.status === 'Terlambat',
           ).length;
-          const totalPastOrOpen = loadedActivities.filter(
-            (act) => act.status === 'dibuka' || act.status === 'selesai',
+          const tidakHadirCount = historyList.filter(
+            (item) => item.status === 'Tidak hadir' || item.status === 'Izin',
           ).length;
           setAttendanceSummary({
             hadir: hadirCount,
-            tidakHadir: Math.max(totalPastOrOpen - hadirCount, 0),
+            tidakHadir: tidakHadirCount,
           });
         }
       }
@@ -152,7 +152,7 @@ export default function BerandaScreen() {
 
   const upcomingActivities = useMemo(() => {
     const now = new Date();
-    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     return activities
       .filter((activity) => {
@@ -167,7 +167,7 @@ export default function BerandaScreen() {
           actDate.getUTCMonth(),
           actDate.getUTCDate(),
         );
-        return normalizedActDate >= tomorrow;
+        return normalizedActDate >= today;
       })
       .sort((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
       .slice(0, 2);
@@ -197,6 +197,8 @@ export default function BerandaScreen() {
         params: {
           eventId: todayActivity.id,
           eventName: todayActivity.nama,
+          date: todayActivity.tanggal,
+          time: todayActivity.jam,
         },
       });
       return;
