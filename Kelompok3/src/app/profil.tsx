@@ -3,11 +3,11 @@ import {
   Alert,
   Platform,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   ScrollView,
 } from 'react-native';
+import { AppText as Text } from '@/components/app-text';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { MainScreen } from '@/components/main-screen';

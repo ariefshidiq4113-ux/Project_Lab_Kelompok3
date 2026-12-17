@@ -8,56 +8,32 @@ import {
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
-import { StyleSheet, Text, TextInput, useColorScheme } from "react-native";
+import { Text, TextInput, useColorScheme } from "react-native";
 
 import "@/global.css";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
-// Patch global untuk React 19 + React Native 0.88 (Fabric) + NativeWind v4
-// Memaksa semua <Text> dan <TextInput> memakai font TTF aplikasi agar tidak terpotong font sistem HP
-const defaultTextStyle = StyleSheet.create({
-  text: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    includeFontPadding: false,
-  },
-});
-
-const patchComponent = (Component: any) => {
-  const originalRender = Component.render;
-  if (typeof originalRender === "function") {
-    Component.render = function (props: any, ref: any) {
-      return originalRender.call(
-        this,
-        {
-          ...props,
-          allowFontScaling: false,
-          style: [defaultTextStyle.text, props?.style],
-        },
-        ref
-      );
-    };
-    return;
-  }
-
-  // Fallback untuk React 19 exotic/functional component
-  if (Component.$$typeof && typeof Component.type === "function") {
-    const originalType = Component.type;
-    Component.type = function (props: any, ref: any) {
-      return originalType(
-        {
-          ...props,
-          allowFontScaling: false,
-          style: [defaultTextStyle.text, props?.style],
-        },
-        ref
-      );
-    };
-  }
+// Kunci font scaling & paksa default font TTF aplikasi secara global
+if ((Text as any).defaultProps == null) {
+  (Text as any).defaultProps = {};
+}
+(Text as any).defaultProps.allowFontScaling = false;
+(Text as any).defaultProps.maxFontSizeMultiplier = 1;
+(Text as any).defaultProps.style = {
+  fontFamily: "PlusJakartaSans_400Regular",
+  includeFontPadding: false,
 };
 
-patchComponent(Text);
-patchComponent(TextInput);
+if ((TextInput as any).defaultProps == null) {
+  (TextInput as any).defaultProps = {};
+}
+(TextInput as any).defaultProps.allowFontScaling = false;
+(TextInput as any).defaultProps.maxFontSizeMultiplier = 1;
+(TextInput as any).defaultProps.style = {
+  fontFamily: "PlusJakartaSans_400Regular",
+  includeFontPadding: false,
+};
 
 SplashScreen.preventAutoHideAsync();
 

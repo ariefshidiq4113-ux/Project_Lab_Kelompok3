@@ -23,11 +23,11 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
+import { AppText as Text } from "@/components/app-text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";

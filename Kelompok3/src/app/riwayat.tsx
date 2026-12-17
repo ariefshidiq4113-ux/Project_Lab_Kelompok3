@@ -6,9 +6,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { AppText as Text } from '@/components/app-text';
 
 import { HistoryCard } from '@/components/attendance-cards';
 import { AttendanceRecord, FilterChips, PageTitle } from '@/components/attendance-ui';

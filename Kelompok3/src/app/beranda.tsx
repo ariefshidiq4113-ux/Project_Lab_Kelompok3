@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppText as Text } from '@/components/app-text';
 
 import { MainScreen } from '@/components/main-screen';
 import { apiFetch } from '@/constants/api';

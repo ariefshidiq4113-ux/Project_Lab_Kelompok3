@@ -23,11 +23,11 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
+import { AppText as Text } from "@/components/app-text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { AdminTabBar } from "@/components/admin-tab-bar";

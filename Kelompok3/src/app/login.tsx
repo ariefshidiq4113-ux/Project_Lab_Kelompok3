@@ -5,13 +5,13 @@ import {
   Modal,
   Platform,
   Pressable,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
   KeyboardAvoidingView,
   ScrollView,
 } from 'react-native';
+import { AppText as Text } from '@/components/app-text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
