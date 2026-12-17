@@ -21,6 +21,7 @@ import { FaceCamera } from '@/components/face-camera';
 import { useLivenessInference } from '@/services/liveness-inference';
 import { apiFetch } from '@/constants/api';
 import { getMember, getToken } from '@/services/auth.service';
+import { getAttendanceStatus } from '@/utils/attendence-status';
 
 const NAVY = '#101477';
 const TEAL = '#39BFB7';
@@ -456,11 +457,15 @@ function StepLiveness({ onDone }: { onDone: () => void }) {
 
 function StepCocokkan({
   eventId,
+  eventDate,
+  eventTime,
   onSuccess,
   onFail,
 }: {
   eventId?: string;
-  onSuccess: () => void;
+  eventDate?: string;
+  eventTime?: string;
+  onSuccess: (status: 'hadir' | 'terlambat') => void;
   onFail: (reason?: string) => void;
 }) {
   const [matching, setMatching] = useState(false);
@@ -524,7 +529,13 @@ function StepCocokkan({
           return;
         }
 
-        // 2. Wajah cocok -> Catat kehadiran (POST /attendance/submit)
+        // 2. Hitung status keterlambatan (> 15 menit dari jam mulai = 'terlambat')
+        const statusPresensi =
+          eventDate && eventTime
+            ? getAttendanceStatus(eventDate, eventTime)
+            : 'hadir';
+
+        // 3. Wajah cocok -> Catat kehadiran (POST /attendance/submit)
         setStatusNote('Wajah cocok! Mencatat kehadiran…');
         const attendanceRes = await apiFetch('/attendance/submit', {
           method: 'POST',
@@ -535,14 +546,14 @@ function StepCocokkan({
           body: JSON.stringify({
             eventId,
             memberId: member.id,
-            status: 'hadir',
+            status: statusPresensi,
           }),
         });
 
         const attendancePayload = await attendanceRes.json().catch(() => ({}));
         if (attendanceRes.ok && attendancePayload?.success) {
           setMatching(false);
-          onSuccess();
+          onSuccess(statusPresensi);
           return;
         }
 
@@ -569,7 +580,7 @@ function StepCocokkan({
         setStatusNote('Terjadi gangguan jaringan. Tekan tombol untuk mengulang.');
       }
     },
-    [eventId, matching, onFail, onSuccess],
+    [eventId, eventDate, eventTime, matching, onFail, onSuccess],
   );
 
   useEffect(() => {
@@ -708,6 +719,8 @@ export default function PresensiScreen() {
     id?: string;
     eventName?: string;
     title?: string;
+    date?: string;
+    time?: string;
   }>();
 
   const [resolvedEventId, setResolvedEventId] = useState<string | undefined>(
@@ -715,6 +728,12 @@ export default function PresensiScreen() {
   );
   const [resolvedEventName, setResolvedEventName] = useState<string>(
     params.eventName || params.title || 'Memuat kegiatan…',
+  );
+  const [resolvedEventDate, setResolvedEventDate] = useState<string | undefined>(
+    params.date,
+  );
+  const [resolvedEventTime, setResolvedEventTime] = useState<string | undefined>(
+    params.time,
   );
   const [resolvingActivity, setResolvingActivity] = useState<boolean>(
     !(params.eventId || params.id),
@@ -728,6 +747,8 @@ export default function PresensiScreen() {
     if (paramId) {
       setResolvedEventId(paramId);
       setResolvedEventName(params.eventName || params.title || 'Kegiatan HIMAFOR');
+      if (params.date) setResolvedEventDate(params.date);
+      if (params.time) setResolvedEventTime(params.time);
       setResolvingActivity(false);
       return;
     }
@@ -744,6 +765,8 @@ export default function PresensiScreen() {
         if (openActivity?.id) {
           setResolvedEventId(String(openActivity.id));
           setResolvedEventName(openActivity.nama || 'Kegiatan HIMAFOR');
+          setResolvedEventDate(openActivity.tanggal);
+          setResolvedEventTime(openActivity.jam);
         } else {
           setSessionError('Tidak ada kegiatan dengan sesi presensi yang sedang dibuka.');
         }
@@ -760,7 +783,7 @@ export default function PresensiScreen() {
     return () => {
       active = false;
     };
-  }, [params.eventId, params.id, params.eventName, params.title]);
+  }, [params.eventId, params.id, params.eventName, params.title, params.date, params.time]);
 
   const goNext = useCallback((from: StepKey) => {
     if (from === 'sesi') setStep('liveness');
@@ -768,12 +791,13 @@ export default function PresensiScreen() {
   }, []);
 
   const handleSuccess = useCallback(
-    () =>
+    (status: 'hadir' | 'terlambat') =>
       router.replace({
         pathname: '/presensi-tercatat' as any,
         params: {
           eventId: resolvedEventId || '',
           eventName: resolvedEventName,
+          status,
         },
       }),
     [router, resolvedEventId, resolvedEventName],
@@ -851,6 +875,8 @@ export default function PresensiScreen() {
               {step === 'cocokkan' && (
                 <StepCocokkan
                   eventId={resolvedEventId}
+                  eventDate={resolvedEventDate}
+                  eventTime={resolvedEventTime}
                   onSuccess={handleSuccess}
                   onFail={handleFail}
                 />
