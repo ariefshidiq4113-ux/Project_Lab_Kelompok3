@@ -1,4 +1,4 @@
-# User Guide — HIMAFACE (HIMAFOR Attendance System)
+# User Guide — HIMAFACE
 
 Versi: 1.0.0
 Tanggal: 17 Desember 2026
@@ -10,11 +10,9 @@ Anggota:
 - Ummu Badriyah Mualifah – 2488010082
 - Intan Fairuz Nur Asiyah – 2488010005
 
-Mata Kuliah: Pemrograman Mobile I
+Mata Kuliah: Pemrograman Mobile 
 Dosen: Mohamad Firdaus, M.Kom
 Universitas Islam Negeri Siber Syekh Nurjati Cirebon
-
-> Panduan ini ditulis dari APK **HIMAFACE** versi **1.0.0**. Screenshot di bawah diambil langsung dari video demo aplikasi (`video_1.mp4`) dan bukti instalasi (`00-instalasi.png`), bukan dari mockup.
 
 ## Daftar Isi
 
@@ -40,7 +38,7 @@ Universitas Islam Negeri Siber Syekh Nurjati Cirebon
 
 ## 1. Pengantar
 
-**HIMAFACE (HIMAFOR Attendance System)** adalah aplikasi presensi kegiatan berbasis mobile untuk organisasi HIMAFOR. Admin membuat kegiatan lalu membuka sesi presensinya, memantau kehadiran secara *real-time*, melakukan **presensi manual langsung oleh admin** (misalnya saat bertemu atau rapat langsung), serta melihat dan mengekspor rekap kehadiran (Excel/PDF). Anggota yang sudah memiliki akun cukup masuk (*login*), memilih kegiatan yang sedang dibuka, lalu melakukan presensi dengan wajah dan *liveness* (kedipan mata).
+**HIMAFACE** adalah aplikasi presensi kegiatan berbasis mobile untuk organisasi HIMAFOR. Admin membuat kegiatan lalu membuka sesi presensinya, memantau kehadiran secara *real-time*, melakukan **presensi manual langsung oleh admin** (misalnya saat bertemu atau rapat langsung), serta melihat dan mengekspor rekap kehadiran (Excel/PDF). Anggota yang sudah memiliki akun cukup masuk (*login*), memilih kegiatan yang sedang dibuka, lalu melakukan presensi dengan wajah dan *liveness* (kedipan mata).
 
 ## 2. Cara Instalasi
 
