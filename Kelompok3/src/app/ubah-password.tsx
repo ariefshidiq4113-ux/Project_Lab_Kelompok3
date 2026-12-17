@@ -1,4 +1,13 @@
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
@@ -146,7 +155,9 @@ export default function UbahPasswordScreen() {
                 onChangeText={setNewPassword}
                 returnKeyType="next"
               />
-              <Text style={styles.hint}>Minimal 8 karakter, gunakan kombinasi huruf dan angka.</Text>
+              <Text style={styles.hint}>
+                Minimal 8 karakter, gunakan kombinasi huruf dan angka.
+              </Text>
               <PasswordField
                 label="Konfirmasi password baru"
                 value={confirmPassword}
@@ -157,15 +168,16 @@ export default function UbahPasswordScreen() {
             </View>
           </View>
 
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
+            activeOpacity={0.8}
             onPress={handleSave}
             disabled={loading}
-            style={({ pressed }) => [styles.saveButton, (pressed || loading) && styles.pressed]}>
+            style={[styles.saveButton, loading && styles.pressed]}>
             <Text style={styles.saveButtonText}>
               {loading ? 'Menyimpan…' : 'Simpan Password'}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
 
           <View style={styles.securityNote}>
             <Feather name="shield" size={16} color={COLORS.navy} />
@@ -310,16 +322,17 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   saveButton: {
-    minHeight: 52,
+    height: 52,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 20,
     borderRadius: 12,
     backgroundColor: COLORS.navy,
   },
   saveButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
   },
   securityNote: {
