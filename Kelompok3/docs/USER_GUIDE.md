@@ -74,7 +74,7 @@ Aplikasi **HIMAFACE** dipasang pada perangkat Android menggunakan file installer
 4. Ketuk **Buka sesi** agar anggota dapat melakukan presensi. Status berubah menjadi **DIBUKA**.
 
 ![Form tambah kegiatan](screenshot/02-tambah-kegiatan.png)
-![Daftar kegiatan status BELUM](screenshot/03-kegiatan-belum.png)
+![Daftar kegiatan status BELUM](screenshot/03-kegiatan-belum.jpeg)
 ![Sesi dibuka](screenshot/04-sesi-dibuka.png)
 
 ### 4.2 Presensi (memantau kehadiran, catat kehadiran manual, ekspor Excel/PDF)
@@ -95,20 +95,20 @@ Aplikasi **HIMAFACE** dipasang pada perangkat Android menggunakan file installer
 
 1. Ketuk tab **Anggota** untuk melihat seluruh daftar anggota, email, peran, dan status data wajah.
 
-![Daftar anggota](screenshot/06-anggota.png)
+![Daftar anggota](screenshot/06-anggota.jpeg)
 
 ### 4.4 Rekap (melihat rekapitulasi kehadiran)
 
 1. Ketuk tab **Rekap** untuk melihat statistik dan ringkasan kehadiran anggota pada seluruh kegiatan.
 
-![Halaman Rekap Admin](screenshot/06b-rekap-admin.png)
+![Halaman Rekap Admin](screenshot/06b-rekap-admin.jpeg)
 
 ### 4.5 Profil Admin (keluar dari akun)
 
 1. Ketuk tab **Profil** untuk melihat informasi akun admin (Nama, Email, Jabatan, Departemen).
 2. Ketuk **Keluar dari akun** untuk kembali ke layar login.
 
-![Profil admin](screenshot/07-profil-admin.png)
+![Profil admin](screenshot/07-profil-admin.jpeg)
 
 ---
 
@@ -125,7 +125,7 @@ Aplikasi **HIMAFACE** dipasang pada perangkat Android menggunakan file installer
 1. Ketuk tab **Kegiatan** untuk melihat daftar kegiatan, lalu ketuk salah satu kartu untuk membuka **Detail Kegiatan** dan tombol **PRESENSI SEKARANG**.
 
 ![Daftar kegiatan anggota](screenshot/09-kegiatan-anggota.png)
-![Detail kegiatan](screenshot/10-detail-kegiatan.png)
+![Detail kegiatan](screenshot/10-detail-kegiatan.jpeg)
 
 ### 4.8 Presensi dengan Liveness (Fitur AI)
 
@@ -134,10 +134,10 @@ Aplikasi **HIMAFACE** dipasang pada perangkat Android menggunakan file installer
 3. Tahap **Liveness**: arahkan wajah ke kamera dalam bingkai oval dan kedipkan mata hingga mencapai **20/20 frame**.
 4. Tahap **Cocokkan wajah**: hadapkan wajah lurus hingga **Sampel wajah tertangkap: 3/3** dan muncul **"Wajah cocok! Mencatat kehadiran..."**.
 
-![Izin kamera](screenshot/11-presensi-izin-kamera.png)
+![Izin kamera](screenshot/11-presensi-izin-kamera.jpeg)
 ![Tahap Liveness](screenshot/12-presensi-liveness.png)
 ![Tahap Cocokkan wajah](screenshot/13-presensi-cocokkan.png)
-![Presensi tercatat](screenshot/14-presensi-tercatat.png)
+![Presensi tercatat](screenshot/14-presensi-tercatat.jpeg)
 
 ### 4.9 Riwayat
 
@@ -154,7 +154,7 @@ Aplikasi **HIMAFACE** dipasang pada perangkat Android menggunakan file installer
 
 ![Profil anggota](screenshot/16-profil-anggota.png)
 ![Daftar / Perbarui wajah](screenshot/16b-perbarui-wajah.png)
-![Ubah password](screenshot/16c-ubah-password.png)
+![Ubah password](screenshot/16c-ubah-password.jpeg)
 
 ## 5. Troubleshooting
 
