@@ -27,6 +27,7 @@ interface MyHistoryItem {
   id: string;
   eventId?: {
     id?: string;
+    _id?: string;
     nama: string;
     tanggal: string;
   };
@@ -56,6 +57,10 @@ function formatActivityDate(dateValue: string) {
   }
 
   return dateValue;
+}
+
+function getActivityKey(nama: string, tanggal: string): string {
+  return `${nama.trim().toLowerCase()}__${formatActivityDate(tanggal)}`;
 }
 
 export default function BerandaScreen() {
@@ -98,12 +103,40 @@ export default function BerandaScreen() {
           const historyList: MyHistoryItem[] = historyPayload.data;
           setMyHistory(historyList);
 
-          const hadirCount = historyList.filter(
-            (item) => item.status === 'Hadir' || item.status === 'Terlambat',
-          ).length;
-          const tidakHadirCount = historyList.filter(
-            (item) => item.status === 'Tidak hadir' || item.status === 'Izin',
-          ).length;
+          // Samakan perhitungan Hadir & Tidak hadir dengan riwayat.tsx
+          const recordedById = new Set<string>();
+          const recordedByNameDate = new Set<string>();
+          let hadirCount = 0;
+          let tidakHadirCount = 0;
+
+          for (const item of historyList) {
+            const evId = item.eventId?.id || item.eventId?._id;
+            const evName = item.eventId?.nama || '';
+            const evDate = item.eventId?.tanggal || item.waktu || '';
+            if (evId) {
+              recordedById.add(String(evId));
+            }
+            recordedByNameDate.add(getActivityKey(evName, evDate));
+
+            if (item.status === 'Hadir' || item.status === 'Terlambat') {
+              hadirCount += 1;
+            } else if (item.status === 'Tidak hadir') {
+              tidakHadirCount += 1;
+            }
+          }
+
+          for (const act of loadedActivities) {
+            if (act.status !== 'selesai') continue;
+
+            const alreadyRecorded =
+              recordedById.has(String(act.id)) ||
+              recordedByNameDate.has(getActivityKey(act.nama, act.tanggal));
+
+            if (!alreadyRecorded) {
+              tidakHadirCount += 1;
+            }
+          }
+
           setAttendanceSummary({
             hadir: hadirCount,
             tidakHadir: tidakHadirCount,
@@ -157,7 +190,6 @@ export default function BerandaScreen() {
     return activities
       .filter((activity) => {
         if (activity.id === todayActivity?.id) return false;
-        if (activity.status === 'selesai') return false;
 
         const actDate = new Date(activity.tanggal);
         if (Number.isNaN(actDate.getTime())) return false;
@@ -167,7 +199,7 @@ export default function BerandaScreen() {
           actDate.getUTCMonth(),
           actDate.getUTCDate(),
         );
-        return normalizedActDate >= today;
+        return normalizedActDate > today;
       })
       .sort((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
       .slice(0, 2);

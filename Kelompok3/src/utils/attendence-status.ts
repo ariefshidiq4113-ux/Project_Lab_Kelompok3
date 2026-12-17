@@ -8,29 +8,42 @@ export type AttendanceStatus = "hadir" | "terlambat";
  * - 16:16:00 -> "terlambat"
  */
 export function getAttendanceStatus(
-  activityDate: string | Date,
-  activityJam: string,
-  checkInTime: Date = new Date()
-): AttendanceStatus {
-  // Ambil jam mulai saja (misal dari "16:00-18:00" -> "16:00")
-  const startStr = String(activityJam).split("-")[0].trim();
-  const [hourStr, minuteStr] = startStr.replace(".", ":").split(":");
-  const startHour = Number(hourStr);
-  const startMinute = Number(minuteStr);
+  eventDate: string,
+  eventTime: string,
+  now: Date = new Date(),
+  graceMinutes = 15,
+): 'hadir' | 'terlambat' {
+  if (!eventDate || !eventTime) return 'hadir';
 
-  if (Number.isNaN(startHour) || Number.isNaN(startMinute)) {
-    return "hadir";
-  }
+  // Ambil jam mulai (aman untuk tanda "-", "–", "—", dan spasi)
+  const startPart = String(eventTime).split(/[-–—]/)[0].trim();
+  const [hourStr, minuteStr] = startPart.replace('.', ':').split(':');
+  const hour = Number(hourStr);
+  const minute = Number(minuteStr);
 
-  // Gabungkan tanggal kegiatan dengan jam mulai (waktu lokal HP)
-  const eventStart = new Date(activityDate);
-  if (Number.isNaN(eventStart.getTime())) {
-    return "hadir";
-  }
-  eventStart.setHours(startHour, startMinute, 0, 0);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return 'hadir';
 
-  // Toleransi tepat 15 menit (900.000 ms)
-  const lateThresholdMs = eventStart.getTime() + 15 * 60 * 1000;
+  // Ambil tanggal kegiatan menggunakan UTC agar tidak tergeser zona waktu
+  const parsedDate = new Date(eventDate);
+  if (Number.isNaN(parsedDate.getTime())) return 'hadir';
 
-  return checkInTime.getTime() > lateThresholdMs ? "terlambat" : "hadir";
+  // Bangun waktu mulai kegiatan di zona waktu lokal HP (WIB)
+  const eventStart = new Date(
+    parsedDate.getUTCFullYear(),
+    parsedDate.getUTCMonth(),
+    parsedDate.getUTCDate(),
+    hour,
+    minute,
+    0,
+    0,
+  );
+
+  const deadline = eventStart.getTime() + graceMinutes * 60 * 1000;
+  console.log('=== DEBUG WAKTU ===', {
+  now: now.toString(),
+  eventStart: eventStart.toString(),
+  deadline: new Date(deadline).toString(),
+  selisihMenit: Math.round((now.getTime() - eventStart.getTime()) / 60000),
+});
+  return now.getTime() > deadline ? 'terlambat' : 'hadir';
 }

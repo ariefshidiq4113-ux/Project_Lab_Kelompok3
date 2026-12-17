@@ -547,7 +547,13 @@ function StepCocokkan({
             ? getAttendanceStatus(eventDate, eventTime)
             : 'hadir';
 
+
         // 3. Wajah cocok -> Catat kehadiran (POST /attendance/submit)
+        console.log('=== CEK KIRIM PRESENSI ===', {
+          eventDate,
+          eventTime,
+          statusPresensi,
+        });
         setStatusNote('Wajah cocok! Mencatat kehadiran…');
         const attendanceRes = await apiFetch('/attendance/submit', {
           method: 'POST',

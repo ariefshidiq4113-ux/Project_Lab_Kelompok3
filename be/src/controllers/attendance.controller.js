@@ -96,6 +96,7 @@ export const attendanceController = {
 
   async submitAttendance(req, res) {
     try {
+      console.log('=== BACKEND TERIMA SUBMIT ===', req.body);
       const { eventId, memberId, status = "hadir" } = req.body;
       if (!isValidId(eventId) || !isValidId(memberId) || !VALID_STATUSES.includes(status)) {
         return res.status(400).json({ success: false, message: "Kegiatan, anggota, atau status tidak valid." });
