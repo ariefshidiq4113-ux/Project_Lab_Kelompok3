@@ -50,11 +50,24 @@ export const attendanceController = {
           });
         }
 
-        const session = activeSession || await AttendanceSession.create({
-          activityId: activity._id,
-          status: "dibuka",
-          dibukaPada: new Date(),
-        });
+        // Gunakan sesi yang sudah ada untuk kegiatan ini (buka ulang jika sebelumnya ditutup)
+        let session =
+          activeSession ||
+          (await AttendanceSession.findOne({ activityId: activity._id }).sort({ createdAt: -1 }));
+        if (session) {
+          if (session.status !== "dibuka") {
+            session.status = "dibuka";
+            session.dibukaPada = new Date();
+            await session.save();
+          }
+        } else {
+          session = await AttendanceSession.create({
+            activityId: activity._id,
+            status: "dibuka",
+            dibukaPada: new Date(),
+          });
+        }
+
         return res.status(200).json({
           success: true,
           session: { id: session._id.toString(), status: session.status },
@@ -83,6 +96,7 @@ export const attendanceController = {
 
   async submitAttendance(req, res) {
     try {
+      console.log('=== BACKEND TERIMA SUBMIT ===', req.body);
       const { eventId, memberId, status = "hadir" } = req.body;
       if (!isValidId(eventId) || !isValidId(memberId) || !VALID_STATUSES.includes(status)) {
         return res.status(400).json({ success: false, message: "Kegiatan, anggota, atau status tidak valid." });
@@ -158,18 +172,33 @@ export const attendanceController = {
         return res.status(404).json({ success: false, message: "Kegiatan tidak ditemukan." });
       }
 
-      const session = await AttendanceSession.findOne({ activityId: eventId }).sort({ createdAt: -1 });
-      if (!session) {
+      const sessions = await AttendanceSession.find({ activityId: eventId }).sort({ createdAt: -1 });
+      if (sessions.length === 0) {
         return res.status(200).json({ success: true, session: null, data: [] });
       }
 
-      const records = await AttendanceRecord.find({ sessionId: session._id })
+      const latestSession = sessions[0];
+      const sessionIds = sessions.map((s) => s._id);
+
+      const records = await AttendanceRecord.find({ sessionId: { $in: sessionIds } })
         .populate("memberId", "nama email")
         .sort({ waktu: -1 });
+
+      // Hindari duplikat member jika pernah tercatat di 2 sesi berbeda pada kegiatan yang sama
+      const seenMembers = new Set();
+      const uniqueRecords = [];
+      for (const record of records) {
+        const mId = record.memberId?._id?.toString() || record.memberId?.toString();
+        if (mId && !seenMembers.has(mId)) {
+          seenMembers.add(mId);
+          uniqueRecords.push(record);
+        }
+      }
+
       return res.status(200).json({
         success: true,
-        session: { id: session._id.toString(), status: session.status },
-        data: records.map(toRecordResponse),
+        session: { id: latestSession._id.toString(), status: latestSession.status },
+        data: uniqueRecords.map(toRecordResponse),
       });
     } catch (error) {
       return reportError(res, error, "list");
@@ -187,15 +216,18 @@ export const attendanceController = {
         return res.status(400).json({ success: false, message: "Status kehadiran tidak valid." });
       }
 
-      const session = await AttendanceSession.findOne({ activityId: eventId }).sort({ createdAt: -1 });
-      if (!session) {
+      const sessions = await AttendanceSession.find({ activityId: eventId }).select("_id");
+      if (sessions.length === 0) {
         return res.status(404).json({ success: false, message: "Sesi presensi tidak ditemukan." });
       }
+      const sessionIds = sessions.map((s) => s._id);
+
       const record = await AttendanceRecord.findOneAndUpdate(
-        { _id: recordId, sessionId: session._id },
+        { _id: recordId, sessionId: { $in: sessionIds } },
         { status },
         { new: true, runValidators: true },
       ).populate("memberId", "nama email");
+
       if (!record) {
         return res.status(404).json({ success: false, message: "Catatan kehadiran tidak ditemukan." });
       }
@@ -211,11 +243,18 @@ export const attendanceController = {
       if (!isValidId(eventId) || !isValidId(recordId)) {
         return res.status(400).json({ success: false, message: "ID kegiatan atau catatan tidak valid." });
       }
-      const session = await AttendanceSession.findOne({ activityId: eventId }).sort({ createdAt: -1 });
-      if (!session) {
+
+      const sessions = await AttendanceSession.find({ activityId: eventId }).select("_id");
+      if (sessions.length === 0) {
         return res.status(404).json({ success: false, message: "Sesi presensi tidak ditemukan." });
       }
-      const record = await AttendanceRecord.findOneAndDelete({ _id: recordId, sessionId: session._id });
+      const sessionIds = sessions.map((s) => s._id);
+
+      const record = await AttendanceRecord.findOneAndDelete({
+        _id: recordId,
+        sessionId: { $in: sessionIds },
+      });
+
       if (!record) {
         return res.status(404).json({ success: false, message: "Catatan kehadiran tidak ditemukan." });
       }
@@ -244,6 +283,7 @@ export const attendanceController = {
           $lt: new Date(Date.UTC(year, month, 1)),
         };
       }
+
       const activities = await Activity.find(activityFilter).select("_id");
       const activityIds = activities.map((activity) => activity._id);
       const sessions = await AttendanceSession.find({ activityId: { $in: activityIds } }).select("_id activityId");
@@ -255,40 +295,99 @@ export const attendanceController = {
       const records = await AttendanceRecord.find({ sessionId: { $in: sessionIds } });
 
       const memberRecaps = members.map((member) => {
-        const attendedActivities = new Set(
-          records
-            .filter((record) =>
-              record.memberId.toString() === member._id.toString() &&
-              (record.status === "hadir" || record.status === "terlambat"),
-            )
-            .map((record) => activityBySessionId.get(record.sessionId.toString()))
-            .filter(Boolean),
-        );
-        const attended = attendedActivities.size;
+        const memberIdStr = member._id.toString();
+        const hadirActivities = new Set();
+        const terlambatActivities = new Set();
+
+        for (const record of records) {
+          if (record.memberId.toString() !== memberIdStr) continue;
+          const actId = activityBySessionId.get(record.sessionId.toString());
+          if (!actId) continue;
+
+          if (record.status === "hadir") {
+            hadirActivities.add(actId);
+          } else if (record.status === "terlambat") {
+            terlambatActivities.add(actId);
+          }
+        }
+
+        // Jika dalam satu kegiatan ada duplikat, dahulukan status hadir tepat waktu
+        for (const actId of hadirActivities) {
+          terlambatActivities.delete(actId);
+        }
+
+        const hadirCount = hadirActivities.size;
+        const terlambatCount = terlambatActivities.size;
+        const totalAttended = hadirCount + terlambatCount;
         const total = activities.length;
+
         return {
-          member: { id: member._id.toString(), nama: member.nama },
-          hadir: attended,
-          tidakHadir: Math.max(total - attended, 0),
-          persen: total === 0 ? 0 : Math.round((attended / total) * 100),
+          member: { id: memberIdStr, nama: member.nama },
+          hadir: hadirCount,
+          terlambat: terlambatCount,
+          tidakHadir: Math.max(total - totalAttended, 0),
+          persen: total === 0 ? 0 : Math.round((totalAttended / total) * 100),
         };
       });
+
       const hadir = memberRecaps.reduce((sum, item) => sum + item.hadir, 0);
+      const terlambat = memberRecaps.reduce((sum, item) => sum + item.terlambat, 0);
       const tidakHadir = memberRecaps.reduce((sum, item) => sum + item.tidakHadir, 0);
-      const total = hadir + tidakHadir;
+      const total = hadir + terlambat + tidakHadir;
 
       return res.status(200).json({
         success: true,
         summary: {
           totalEvents: activities.length,
           hadir,
+          terlambat,
           tidakHadir,
-          persen: total === 0 ? 0 : Math.round((hadir / total) * 100),
+          persen: total === 0 ? 0 : Math.round(((hadir + terlambat) / total) * 100),
         },
         memberRecaps,
       });
     } catch (error) {
       return reportError(res, error, "recap");
+    }
+  },
+
+  async getMyAttendanceHistory(req, res) {
+    try {
+      const records = await AttendanceRecord.find({ memberId: req.memberId })
+        .populate({
+          path: "sessionId",
+          select: "activityId",
+          populate: { path: "activityId", select: "judul tanggal" },
+        })
+        .sort({ waktu: -1 });
+
+      const statusLabels = {
+        hadir: "Hadir",
+        terlambat: "Terlambat",
+        izin: "Izin",
+        alpha: "Tidak hadir",
+      };
+
+      return res.status(200).json({
+        success: true,
+        data: records.map((record) => {
+          const activity = record.sessionId?.activityId;
+          return {
+            id: record._id.toString(),
+            eventId: activity
+              ? {
+                  id: activity._id.toString(),
+                  nama: activity.judul,
+                  tanggal: activity.tanggal.toISOString(),
+                }
+              : undefined,
+            waktu: record.waktu.toISOString(),
+            status: statusLabels[record.status] ?? "Tidak hadir",
+          };
+        }),
+      });
+    } catch (error) {
+      return reportError(res, error, "my-history");
     }
   },
 };

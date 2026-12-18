@@ -48,7 +48,7 @@ export function MainTabBar({ activePath }: { activePath: TabPath }) {
 
 const styles = StyleSheet.create({
   bar: {
-    minHeight: 68,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -56,14 +56,14 @@ const styles = StyleSheet.create({
     borderTopColor: '#DCE5F0',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 6,
-    paddingBottom: 4,
+    paddingBottom: 2,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    minHeight: 60,
+    minHeight: 50,
     paddingHorizontal: 2,
   },
   iconWrap: {

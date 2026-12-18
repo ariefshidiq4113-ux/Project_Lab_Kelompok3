@@ -1,23 +1,59 @@
 {
   "expo": {
-    "name": "Kelompok3",
-    "slug": "Kelompok3",
+    "name": "HIMAFACE",
+    "slug": "Smart-Attendance-HIMAFOR",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "kelompok3",
+    "icon": "./assets/images/HIMAFACE.png",
+    "scheme": "smart-attendance-himafor",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/ioslogo.png",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Izinkan aplikasi Absensi Pintar HIMAFOR menggunakan kamera untuk verifikasi presensi."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/HIMAFACE.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "com.googleusercontent.apps.78945106152-hc9jlhva2590f0mjsa1vu7srsnu5rjn2",
+              "host": "oauth2redirect"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "smart-attendance-himafor"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.anonymous.SmartAttendanceHIMAFOR"
     },
     "web": {
       "bundler": "metro",
@@ -33,11 +69,26 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-image",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "97646225-317d-4218-9bb9-ddd8346c5c2a"
+      }
     }
   }
 }

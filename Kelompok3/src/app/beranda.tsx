@@ -1,11 +1,18 @@
-import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { AppText as Text } from '@/components/app-text';
 
 import { apiFetch } from '@/constants/api';
 import { MainScreen } from '@/components/main-screen';
-import { getMember } from '@/services/auth.service';
+import { apiFetch } from '@/constants/api';
+import { getMember, getToken } from '@/services/auth.service';
 
 interface ActivityResponse {
   id: string;
@@ -17,6 +24,18 @@ interface ActivityResponse {
   agenda?: string;
 }
 
+interface MyHistoryItem {
+  id: string;
+  eventId?: {
+    id?: string;
+    _id?: string;
+    nama: string;
+    tanggal: string;
+  };
+  waktu: string;
+  status: string;
+}
+
 const COLORS = {
   navy: '#101477',
   muted: '#657797',
@@ -24,6 +43,8 @@ const COLORS = {
   teal: '#39BFB7',
   background: '#F4F7FC',
 };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 function formatActivityDate(dateValue: string) {
   if (!dateValue) return 'Tanggal belum ditentukan';
@@ -39,53 +60,104 @@ function formatActivityDate(dateValue: string) {
   return dateValue;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function getActivityKey(nama: string, tanggal: string): string {
+  return `${nama.trim().toLowerCase()}__${formatActivityDate(tanggal)}`;
+}
 
 export default function BerandaScreen() {
   const [memberName, setMemberName] = useState('Anggota');
   const [memberRole, setMemberRole] = useState('Anggota');
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
+  const [myHistory, setMyHistory] = useState<MyHistoryItem[]>([]);
   const [attendanceSummary, setAttendanceSummary] = useState({ hadir: 0, tidakHadir: 0 });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const member = await getMember();
-        if (member) {
-          setMemberName(member.nama || 'Anggota');
-          setMemberRole(member.isAdmin ? 'Admin' : 'Anggota');
-        }
+  function getShortName(fullName: string): string {
+    const words = fullName.trim().split(/\s+/);
+    return words.slice(0, 2).join(' ') || 'Anggota';
+  }
 
-        const activityResponse = await apiFetch('/activities');
-        const activityPayload = await activityResponse.json();
-        if (!activityResponse.ok || !activityPayload?.success) {
-          throw new Error(activityPayload?.message || 'Gagal memuat kegiatan');
-        }
-        setActivities(Array.isArray(activityPayload.data) ? activityPayload.data : []);
-
-        const recapResponse = await apiFetch('/attendance/recap');
-        const recapPayload = await recapResponse.json();
-        if (!recapResponse.ok || !recapPayload?.success) {
-          throw new Error(recapPayload?.message || 'Gagal memuat rekap kehadiran');
-        }
-
-        const summary = recapPayload.summary ?? {};
-        setAttendanceSummary({
-          hadir: Number(summary.hadir ?? 0),
-          tidakHadir: Number(summary.tidakHadir ?? 0),
-        });
-      } catch (error) {
-        console.warn('Failed to load beranda data', error);
-        setActivities([]);
-        setAttendanceSummary({ hadir: 0, tidakHadir: 0 });
-      } finally {
-        setLoading(false);
+  const loadData = useCallback(async () => {
+    try {
+      const [member, token] = await Promise.all([getMember(), getToken()]);
+      if (member) {
+        setMemberName(getShortName(member.nama || 'Anggota'));
+        setMemberRole(member.isAdmin ? 'Admin' : 'Anggota');
       }
-    };
 
-    void loadData();
+      const activityResponse = await apiFetch('/activities');
+      const activityPayload = await activityResponse.json();
+      if (!activityResponse.ok || !activityPayload?.success) {
+        throw new Error(activityPayload?.message || 'Gagal memuat kegiatan');
+      }
+      const loadedActivities: ActivityResponse[] = Array.isArray(activityPayload.data)
+        ? activityPayload.data
+        : [];
+      setActivities(loadedActivities);
+
+      if (token) {
+        const historyResponse = await apiFetch('/attendance/my-history', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const historyPayload = await historyResponse.json();
+        if (historyResponse.ok && historyPayload?.success && Array.isArray(historyPayload.data)) {
+          const historyList: MyHistoryItem[] = historyPayload.data;
+          setMyHistory(historyList);
+
+          // Samakan perhitungan Hadir & Tidak hadir dengan riwayat.tsx
+          const recordedById = new Set<string>();
+          const recordedByNameDate = new Set<string>();
+          let hadirCount = 0;
+          let tidakHadirCount = 0;
+
+          for (const item of historyList) {
+            const evId = item.eventId?.id || item.eventId?._id;
+            const evName = item.eventId?.nama || '';
+            const evDate = item.eventId?.tanggal || item.waktu || '';
+            if (evId) {
+              recordedById.add(String(evId));
+            }
+            recordedByNameDate.add(getActivityKey(evName, evDate));
+
+            if (item.status === 'Hadir' || item.status === 'Terlambat') {
+              hadirCount += 1;
+            } else if (item.status === 'Tidak hadir') {
+              tidakHadirCount += 1;
+            }
+          }
+
+          for (const act of loadedActivities) {
+            if (act.status !== 'selesai') continue;
+
+            const alreadyRecorded =
+              recordedById.has(String(act.id)) ||
+              recordedByNameDate.has(getActivityKey(act.nama, act.tanggal));
+
+            if (!alreadyRecorded) {
+              tidakHadirCount += 1;
+            }
+          }
+
+          setAttendanceSummary({
+            hadir: hadirCount,
+            tidakHadir: tidakHadirCount,
+          });
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to load beranda data', error);
+      setActivities([]);
+      setAttendanceSummary({ hadir: 0, tidakHadir: 0 });
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData]),
+  );
 
   const todayActivity = useMemo(() => {
     if (!activities.length) return null;
@@ -93,18 +165,91 @@ export default function BerandaScreen() {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    return activities.find((activity) => {
-      const date = new Date(activity.tanggal);
-      return date.getFullYear() === today.getFullYear()
-        && date.getMonth() === today.getMonth()
-        && date.getDate() === today.getDate();
-    }) || activities.find((activity) => new Date(activity.tanggal) >= now) || activities[0];
+    const isSameDay = (dateStr: string) => {
+      const d = new Date(dateStr);
+      return (
+        !Number.isNaN(d.getTime()) &&
+        d.getUTCFullYear() === today.getFullYear() &&
+        d.getUTCMonth() === today.getMonth() &&
+        d.getUTCDate() === today.getDate()
+      );
+    };
+
+    return (
+      activities.find((a) => a.status === 'dibuka' && isSameDay(a.tanggal)) ||
+      activities.find((a) => isSameDay(a.tanggal)) ||
+      activities.find((a) => a.status === 'dibuka') ||
+      activities.find((a) => new Date(a.tanggal) >= today) ||
+      activities[0]
+    );
   }, [activities]);
 
   const upcomingActivities = useMemo(() => {
-    const list = activities.filter((activity) => activity.id !== todayActivity?.id);
-    return list.slice(0, 2);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    return activities
+      .filter((activity) => {
+        if (activity.id === todayActivity?.id) return false;
+
+        const actDate = new Date(activity.tanggal);
+        if (Number.isNaN(actDate.getTime())) return false;
+
+        const normalizedActDate = new Date(
+          actDate.getUTCFullYear(),
+          actDate.getUTCMonth(),
+          actDate.getUTCDate(),
+        );
+        return normalizedActDate > today;
+      })
+      .sort((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
+      .slice(0, 2);
   }, [activities, todayActivity]);
+
+  const alreadyAttendedToday = useMemo(() => {
+    if (!todayActivity || !myHistory.length) return false;
+    return myHistory.some((item) => {
+      const isPresent = item.status === 'Hadir' || item.status === 'Terlambat';
+      if (!isPresent) return false;
+      if (item.eventId?.id) {
+        return String(item.eventId.id) === String(todayActivity.id);
+      }
+      return (
+        item.eventId?.nama === todayActivity.nama &&
+        formatActivityDate(item.eventId?.tanggal || '') === formatActivityDate(todayActivity.tanggal)
+      );
+    });
+  }, [todayActivity, myHistory]);
+
+  const handlePressPresensi = () => {
+    if (!todayActivity || alreadyAttendedToday) return;
+
+    if (todayActivity.status === 'dibuka') {
+      router.push({
+        pathname: '/presensi',
+        params: {
+          eventId: todayActivity.id,
+          eventName: todayActivity.nama,
+          date: todayActivity.tanggal,
+          time: todayActivity.jam,
+        },
+      });
+      return;
+    }
+
+    router.push({
+      pathname: '/detail-kegiatan',
+      params: {
+        id: todayActivity.id,
+        title: todayActivity.nama,
+        date: formatActivityDate(todayActivity.tanggal),
+        time: todayActivity.jam,
+        state: todayActivity.status,
+        venue: todayActivity.lokasi || '',
+        agenda: todayActivity.agenda || '',
+      },
+    });
+  };
 
   return (
     <MainScreen activePath="/beranda" showNotifications>
@@ -137,70 +282,68 @@ export default function BerandaScreen() {
 
         <Text style={[styles.sectionHeading, styles.todayHeading]}>Kegiatan hari ini</Text>
         <View style={styles.todayCard}>
-          <Text style={styles.todayTitle}>{todayActivity?.nama || 'Belum ada kegiatan yang tersedia'}</Text>
+          <Text style={styles.todayTitle}>
+            {todayActivity?.nama || 'Belum ada kegiatan yang tersedia'}
+          </Text>
           <View style={styles.todayMeta}>
             <View style={styles.tealDot} />
             <Text style={styles.todayDate}>
-              {todayActivity ? `${formatActivityDate(todayActivity.tanggal)} · ${todayActivity.jam}` : 'Data kegiatan belum tersedia'}
+              {todayActivity
+                ? `${formatActivityDate(todayActivity.tanggal)} · ${todayActivity.jam}`
+                : 'Data kegiatan belum tersedia'}
             </Text>
           </View>
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.8}
             accessibilityRole="button"
-            disabled={!todayActivity}
-            onPress={() => {
-              if (!todayActivity) return;
-              router.push({
-                pathname: '/detail-kegiatan',
-                params: {
-                  id: todayActivity.id,
-                  title: todayActivity.nama,
-                  date: formatActivityDate(todayActivity.tanggal),
-                  time: todayActivity.jam,
-                  state: todayActivity.status,
-                  venue: todayActivity.lokasi || '',
-                  agenda: todayActivity.agenda || '',
-                },
-              });
-            }}
-            style={({ pressed }) => [styles.attendanceButton, (!todayActivity || loading) && styles.attendanceButtonDisabled, pressed && styles.pressed]}>
-            <Text style={styles.attendanceButtonText}>PRESENSI</Text>
-          </Pressable>
+            disabled={!todayActivity || loading || alreadyAttendedToday}
+            onPress={handlePressPresensi}
+            style={[
+              styles.attendanceButton,
+              alreadyAttendedToday && styles.attendanceButtonDone,
+              (!todayActivity || loading) && styles.attendanceButtonDisabled,
+            ]}>
+            <Text style={styles.attendanceButtonText}>
+              {alreadyAttendedToday ? 'SUDAH PRESENSI' : 'PRESENSI'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <Text style={[styles.sectionHeading, styles.upcomingHeading]}>Kegiatan mendatang</Text>
-        {upcomingActivities.length > 0 ? upcomingActivities.map((activity) => (
-          <Pressable
-            key={activity.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${activity.nama}, ${formatActivityDate(activity.tanggal)}`}
-            onPress={() => router.push({
-              pathname: '/detail-kegiatan',
-              params: {
-                id: activity.id,
-                title: activity.nama,
-                date: formatActivityDate(activity.tanggal),
-                time: activity.jam,
-                state: activity.status,
-                venue: activity.lokasi || '',
-                agenda: activity.agenda || '',
-              },
-            })}
-            style={({ pressed }) => [styles.upcomingCard, pressed && styles.pressed]}>
-            <View style={styles.calendarTile}>
-              <SymbolView
-                name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
-                size={23}
-                tintColor={COLORS.navy}
-              />
-            </View>
-            <View style={styles.upcomingCopy}>
-              <Text style={styles.upcomingTitle} numberOfLines={1}>
-                {activity.nama}
-              </Text>
-              <Text style={styles.upcomingDate}>{formatActivityDate(activity.tanggal)}</Text>
-            </View>
-          </Pressable>
-        )) : (
+        {upcomingActivities.length > 0 ? (
+          upcomingActivities.map((activity) => (
+            <TouchableOpacity
+              key={activity.id}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`${activity.nama}, ${formatActivityDate(activity.tanggal)}`}
+              onPress={() =>
+                router.push({
+                  pathname: '/detail-kegiatan',
+                  params: {
+                    id: activity.id,
+                    title: activity.nama,
+                    date: formatActivityDate(activity.tanggal),
+                    time: activity.jam,
+                    state: activity.status,
+                    venue: activity.lokasi || '',
+                    agenda: activity.agenda || '',
+                  },
+                })
+              }
+              style={styles.upcomingCard}>
+              <View style={styles.calendarTile}>
+                <Feather name="calendar" size={21} color={COLORS.navy} />
+              </View>
+              <View style={styles.upcomingCopy}>
+                <Text style={styles.upcomingTitle} numberOfLines={1}>
+                  {activity.nama}
+                </Text>
+                <Text style={styles.upcomingDate}>{formatActivityDate(activity.tanggal)}</Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        ) : (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>Belum ada kegiatan mendatang.</Text>
           </View>
@@ -345,10 +488,32 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.navy,
   },
+  attendanceButtonDone: {
+    backgroundColor: COLORS.teal,
+  },
   attendanceButtonText: {
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  attendanceButtonDisabled: {
+    opacity: 0.5,
+  },
+  emptyCard: {
+    marginHorizontal: 20,
+    marginBottom: 12,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  emptyText: {
+    color: COLORS.muted,
+    fontSize: 13,
+    textAlign: 'center',
   },
   attendanceButtonDisabled: {
     opacity: 0.5,
@@ -375,14 +540,14 @@ const styles = StyleSheet.create({
     minHeight: 80,
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'stretch',
     gap: 14,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
+    padding: 17,
     marginHorizontal: 20,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 16,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
   },
   calendarTile: {
@@ -405,8 +570,5 @@ const styles = StyleSheet.create({
   upcomingDate: {
     color: COLORS.muted,
     fontSize: 12,
-  },
-  pressed: {
-    opacity: 0.75,
   },
 });

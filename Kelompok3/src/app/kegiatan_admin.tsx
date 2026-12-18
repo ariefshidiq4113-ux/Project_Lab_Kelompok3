@@ -4,14 +4,14 @@
  * Halaman "Kegiatan" (Admin) — HIMAFOR Attendance System
  *
  * Fitur CRUD:
- *  - [READ]   : Menampilkan daftar kegiatan[cite: 2].
- *  - [CREATE] : Tombol "Tambah kegiatan" untuk membuat data baru[cite: 2].
- *  - [UPDATE] : Ikon pensil (Edit) untuk mengubah nama, tanggal, jam, dan lokasi kegiatan.
+ *  - [READ]   : Menampilkan daftar kegiatan.
+ *  - [CREATE] : Tombol "Tambah kegiatan" untuk membuat data baru.
+ *  - [UPDATE] : Ikon pensil (Edit) untuk mengubah nama, tanggal, jam, lokasi, dan agenda kegiatan.
  *  - [DELETE] : Ikon tempat sampah (Hapus) untuk menghapus kegiatan (dengan konfirmasi).
  * ---------------------------------------------------------------------------
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,17 +21,20 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
+import { AppText as Text } from "@/components/app-text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
+import { API_BASE_URL } from "@/constants/api";
+import { getToken } from "@/services/auth.service";
 
 /* ============================== TYPES & DATA ============================== */
 
@@ -43,6 +46,7 @@ interface EventItem {
   tanggal: string;
   jam: string;
   lokasi?: string;
+  agenda?: string;
   status: EventStatus;
 }
 
@@ -51,9 +55,8 @@ interface EventForm {
   tanggal: string;
   jam: string;
   lokasi: string;
+  agenda: string;
 }
-
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -64,20 +67,23 @@ async function requestApi(path: string, init?: RequestInit): Promise<unknown> {
     throw new Error("EXPO_PUBLIC_API_URL belum dikonfigurasi.");
   }
 
+  const token = await getToken();
+  const headers = new Headers(init?.headers);
+  headers.set("Accept", "application/json");
+  if (init?.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers,
-    },
+    headers,
   });
   const payload: unknown = await response.json();
 
   if (!response.ok) {
-    const message = isRecord(payload) && typeof payload.message === "string"
-      ? payload.message
-      : `Permintaan gagal (${response.status}).`;
+    const message =
+      isRecord(payload) && typeof payload.message === "string"
+        ? payload.message
+        : `Permintaan gagal (${response.status}).`;
     throw new Error(message);
   }
   return payload;
@@ -111,6 +117,7 @@ function parseEventResponse(payload: unknown): EventItem {
     }),
     jam: event.jam,
     lokasi: typeof event.lokasi === "string" ? event.lokasi : "",
+    agenda: typeof event.agenda === "string" ? event.agenda : "",
     status: event.status,
   };
 }
@@ -207,6 +214,14 @@ function EventCard({ item, onPrimaryAction, onEdit, onDelete, titleSize }: Event
           </Text>
         </View>
       ) : null}
+      {item.agenda ? (
+        <View className="mt-1.5 flex-row items-start">
+          <Feather name="file-text" size={14} color="#8A94A6" style={{ marginTop: 2 }} />
+          <Text className="ml-2 flex-1 text-sm text-[#6B7690]" numberOfLines={2}>
+            {item.agenda}
+          </Text>
+        </View>
+      ) : null}
 
       <View className="my-3 h-px bg-[#EDF0F7]" />
 
@@ -261,15 +276,39 @@ function EmptyEvents({ onAdd }: { onAdd: () => void }) {
 
 /* ========================= POP-UP FORM KEGIATAN ========================= */
 
-const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const BULAN = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
 const BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
-interface DateParts { y: number; m: number; d: number; }
-interface Draft { nama: string; tanggal: DateParts | null; mulai: string; selesai: string; lokasi: string; }
+interface DateParts {
+  y: number;
+  m: number;
+  d: number;
+}
+
+interface Draft {
+  nama: string;
+  tanggal: DateParts | null;
+  mulai: string;
+  selesai: string;
+  lokasi: string;
+  agenda: string;
+}
+
 type DraftErrors = Partial<Record<"nama" | "tanggal" | "jam", string>>;
 type PickerKind = null | "tanggal" | "mulai" | "selesai";
 
-const EMPTY_DRAFT: Draft = { nama: "", tanggal: null, mulai: "", selesai: "", lokasi: "" };
+const EMPTY_DRAFT: Draft = {
+  nama: "",
+  tanggal: null,
+  mulai: "",
+  selesai: "",
+  lokasi: "",
+  agenda: "",
+};
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const formatDate = (p: DateParts) => `${pad(p.d)} ${BULAN_SINGKAT[p.m]} ${p.y}`;
 
@@ -282,19 +321,32 @@ function FieldShell({ label, error, children }: { label: string; error?: string;
     </View>
   );
 }
-const rowClass = (error?: string) => `flex-row items-center rounded-xl border bg-white px-4 ${error ? "border-[#D64545]" : "border-[#E3E8F3]"}`;
 
-function TextField({ value, placeholder, icon, error, onChangeText }: any) {
+const rowClass = (error?: string) =>
+  `flex-row items-center rounded-xl border bg-white px-4 ${error ? "border-[#D64545]" : "border-[#E3E8F3]"}`;
+
+function TextField({ value, placeholder, icon, error, multiline, onChangeText }: any) {
   return (
-    <View className={rowClass(error)}>
+    <View className={`${rowClass(error)} ${multiline ? "items-start py-2" : ""}`}>
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#8A94A6"
-        className="flex-1 py-3.5 text-sm text-[#0A0A6B]"
+        multiline={multiline}
+        numberOfLines={multiline ? 3 : 1}
+        textAlignVertical={multiline ? "top" : "center"}
+        style={multiline ? { minHeight: 76 } : undefined}
+        className="flex-1 py-2.5 text-sm text-[#0A0A6B]"
       />
-      {icon ? <Feather name={icon} size={18} color="#8A94A6" /> : null}
+      {icon ? (
+        <Feather
+          name={icon}
+          size={18}
+          color="#8A94A6"
+          style={multiline ? { marginTop: 8 } : undefined}
+        />
+      ) : null}
     </View>
   );
 }
@@ -328,10 +380,21 @@ function TimeRangeField({ mulai, selesai, error, onPick }: any) {
   );
 }
 
-// Komponen Picker Tanggal & Jam bawaan disederhanakan
+// Komponen Picker Tanggal dengan navigasi bulan & tahun yang aman
 function CalendarPicker({ value, onSelect }: any) {
   const today = new Date();
-  const [view, setView] = useState({ y: value?.y ?? today.getFullYear(), m: value?.m ?? today.getMonth() });
+  const [view, setView] = useState({
+    y: value?.y ?? today.getFullYear(),
+    m: value?.m ?? today.getMonth(),
+  });
+
+  const changeMonth = (delta: number) => {
+    setView((prev) => {
+      const next = new Date(prev.y, prev.m + delta, 1);
+      return { y: next.getFullYear(), m: next.getMonth() };
+    });
+  };
+
   const cells = useMemo(() => {
     const offset = (new Date(view.y, view.m, 1).getDay() + 6) % 7;
     const total = new Date(view.y, view.m + 1, 0).getDate();
@@ -344,27 +407,46 @@ function CalendarPicker({ value, onSelect }: any) {
   return (
     <View>
       <View className="mb-3 flex-row items-center justify-between">
-        <Pressable onPress={() => setView({ ...view, m: view.m - 1 })} className="h-9 w-9 items-center justify-center rounded-full bg-[#F1F4FA]">
+        <Pressable
+          onPress={() => changeMonth(-1)}
+          className="h-9 w-9 items-center justify-center rounded-full bg-[#F1F4FA]"
+        >
           <Feather name="chevron-left" size={18} color="#0A0A6B" />
         </Pressable>
-        <Text className="text-base font-bold text-[#0F1B3D]">{BULAN[view.m]} {view.y}</Text>
-        <Pressable onPress={() => setView({ ...view, m: view.m + 1 })} className="h-9 w-9 items-center justify-center rounded-full bg-[#F1F4FA]">
+        <Text className="text-base font-bold text-[#0F1B3D]">
+          {BULAN[view.m]} {view.y}
+        </Text>
+        <Pressable
+          onPress={() => changeMonth(1)}
+          className="h-9 w-9 items-center justify-center rounded-full bg-[#F1F4FA]"
+        >
           <Feather name="chevron-right" size={18} color="#0A0A6B" />
         </Pressable>
       </View>
       <View className="flex-row flex-wrap">
-        {cells.map((d, i) => (
-          <View key={i} style={{ width: `${100 / 7}%` }} className="items-center py-0.5">
-            {d !== null && (
-              <Pressable
-                onPress={() => onSelect({ y: view.y, m: view.m, d })}
-                className={`h-10 w-10 items-center justify-center rounded-full ${value?.d === d && value.m === view.m ? "bg-[#4B45C9]" : "bg-transparent"}`}
-              >
-                <Text className={`text-sm ${value?.d === d && value.m === view.m ? "font-bold text-white" : "text-[#0F1B3D]"}`}>{d}</Text>
-              </Pressable>
-            )}
-          </View>
-        ))}
+        {cells.map((d, i) => {
+          const isSelected = value?.d === d && value?.m === view.m && value?.y === view.y;
+          return (
+            <View key={i} style={{ width: `${100 / 7}%` }} className="items-center py-0.5">
+              {d !== null && (
+                <Pressable
+                  onPress={() => onSelect({ y: view.y, m: view.m, d })}
+                  className={`h-10 w-10 items-center justify-center rounded-full ${
+                    isSelected ? "bg-[#4B45C9]" : "bg-transparent"
+                  }`}
+                >
+                  <Text
+                    className={`text-sm ${
+                      isSelected ? "font-bold text-white" : "text-[#0F1B3D]"
+                    }`}
+                  >
+                    {d}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -385,9 +467,8 @@ function WheelColumn({
   selected: number;
   onSelect: (n: number) => void;
 }) {
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const ref = useRef<ScrollViewInstance>(null);
 
-  // Gulir otomatis ke nilai terpilih saat pertama kali tampil
   useEffect(() => {
     const idx = Math.max(0, items.indexOf(selected));
     const t = setTimeout(
@@ -395,8 +476,7 @@ function WheelColumn({
       0,
     );
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [items, selected]);
 
   return (
     <ScrollView
@@ -451,15 +531,18 @@ function TimePicker({
         <Text className="text-3xl font-bold text-[#0F1B3D]">:</Text>
         <Text className="text-3xl font-bold text-[#4B45C9]">{pad(minute)}</Text>
       </View>
-      <View className="mt-4 flex-row gap-2 justify-center">
-        <Pressable onPress={() => setHour(hour > 0 ? hour - 1 : 23)} className="px-4 py-2 bg-gray-100 rounded"><Text>- Jam</Text></Pressable>
-        <Pressable onPress={() => setHour(hour < 23 ? hour + 1 : 0)} className="px-4 py-2 bg-gray-100 rounded"><Text>+ Jam</Text></Pressable>
-        <Pressable onPress={() => setMinute(minute > 0 ? minute - 5 : 55)} className="px-4 py-2 bg-gray-100 rounded"><Text>- Mnt</Text></Pressable>
-        <Pressable onPress={() => setMinute(minute < 55 ? minute + 5 : 0)} className="px-4 py-2 bg-gray-100 rounded"><Text>+ Mnt</Text></Pressable>
+      <View className="mt-4 flex-row gap-3">
+        <WheelColumn items={HOURS} selected={hour} onSelect={setHour} />
+        <Text className="pt-8 text-xl font-bold text-[#0F1B3D]">:</Text>
+        <WheelColumn items={MINUTES} selected={minute} onSelect={setMinute} />
       </View>
       <View className="mt-4 flex-row gap-3">
-        <Pressable onPress={onCancel} className="flex-1 items-center rounded-xl border border-[#E3E8F3] py-3"><Text className="text-[#4B45C9] font-semibold">Batal</Text></Pressable>
-        <Pressable onPress={() => onConfirm(`${pad(hour)}:${pad(minute)}`)} className="flex-1 items-center rounded-xl bg-[#4B45C9] py-3"><Text className="text-white font-semibold">Pilih</Text></Pressable>
+        <Pressable onPress={onCancel} className="flex-1 items-center rounded-xl border border-[#E3E8F3] py-3">
+          <Text className="font-semibold text-[#4B45C9]">Batal</Text>
+        </Pressable>
+        <Pressable onPress={() => onConfirm(`${pad(hour)}:${pad(minute)}`)} className="flex-1 items-center rounded-xl bg-[#4B45C9] py-3">
+          <Text className="font-semibold text-white">Pilih</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -483,6 +566,7 @@ function EventFormModal({ visible, initialData, submitting, onClose, onSubmit }:
       mulai: mulai?.trim() || "",
       selesai: selesai?.trim() || "",
       lokasi: initialData.lokasi || "",
+      agenda: initialData.agenda || "",
     };
   });
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -496,14 +580,18 @@ function EventFormModal({ visible, initialData, submitting, onClose, onSubmit }:
     if (!draft.tanggal) next.tanggal = "Tanggal wajib dipilih";
     if (!draft.mulai || !draft.selesai) next.jam = "Jam mulai dan selesai wajib diisi";
     setErrors(next);
-    
+
     if (Object.keys(next).length === 0 && draft.tanggal) {
-      const saved = await onSubmit({
-        nama: draft.nama.trim(),
-        tanggal: formatDate(draft.tanggal),
-        jam: `${draft.mulai}–${draft.selesai}`,
-        lokasi: draft.lokasi.trim(),
-      }, !!initialData);
+      const saved = await onSubmit(
+        {
+          nama: draft.nama.trim(),
+          tanggal: formatDate(draft.tanggal),
+          jam: `${draft.mulai}–${draft.selesai}`,
+          lokasi: draft.lokasi.trim(),
+          agenda: draft.agenda.trim(),
+        },
+        !!initialData,
+      );
       if (saved) onClose();
     }
   };
@@ -513,15 +601,22 @@ function EventFormModal({ visible, initialData, submitting, onClose, onSubmit }:
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
         <Pressable className="flex-1 items-center justify-center bg-black/50 px-4" onPress={onClose}>
           <Pressable onPress={() => {}} className="max-h-[92%] w-full overflow-hidden rounded-3xl bg-white" style={{ maxWidth: 480 }}>
-            
-            <View className="flex-row items-center justify-between px-5 pb-3 pt-5 border-b border-[#E3E8F3]">
-              <Text className="text-xl font-bold text-[#0F1B3D]">{initialData ? "Edit Kegiatan" : "Tambah Kegiatan"}</Text>
-              <Pressable onPress={onClose}><Feather name="x-circle" size={26} color="#D8283A" /></Pressable>
+            <View className="flex-row items-center justify-between border-b border-[#E3E8F3] px-5 pb-3 pt-5">
+              <Text className="text-xl font-bold text-[#0F1B3D]">
+                {initialData ? "Edit Kegiatan" : "Tambah Kegiatan"}
+              </Text>
+              <Pressable onPress={onClose}>
+                <Feather name="x-circle" size={26} color="#D8283A" />
+              </Pressable>
             </View>
 
             <ScrollView className="px-5 pt-4">
               <FieldShell label="Nama kegiatan" error={errors.nama}>
-                <TextField value={draft.nama} placeholder="Masukkan nama kegiatan" onChangeText={(v: string) => update("nama", v)} />
+                <TextField
+                  value={draft.nama}
+                  placeholder="Masukkan nama kegiatan"
+                  onChangeText={(v: string) => update("nama", v)}
+                />
               </FieldShell>
               <FieldShell label="Tanggal" error={errors.tanggal}>
                 <DateField value={draft.tanggal} onPress={() => setPicker("tanggal")} />
@@ -530,13 +625,29 @@ function EventFormModal({ visible, initialData, submitting, onClose, onSubmit }:
                 <TimeRangeField mulai={draft.mulai} selesai={draft.selesai} onPick={setPicker} />
               </FieldShell>
               <FieldShell label="Lokasi">
-                <TextField value={draft.lokasi} placeholder="Masukkan lokasi" icon="map-pin" onChangeText={(v: string) => update("lokasi", v)} />
+                <TextField
+                  value={draft.lokasi}
+                  placeholder="Masukkan lokasi"
+                  icon="map-pin"
+                  onChangeText={(v: string) => update("lokasi", v)}
+                />
+              </FieldShell>
+              <FieldShell label="Deskripsi / Agenda">
+                <TextField
+                  value={draft.agenda}
+                  placeholder="Masukkan deskripsi atau susunan agenda kegiatan"
+                  icon="file-text"
+                  multiline
+                  onChangeText={(v: string) => update("agenda", v)}
+                />
               </FieldShell>
             </ScrollView>
 
             <View className="px-5 pb-5 pt-3">
               <Pressable
-                onPress={() => { void submit(); }}
+                onPress={() => {
+                  void submit();
+                }}
                 disabled={submitting}
                 className="flex-row items-center justify-center rounded-xl bg-[#4B45C9] py-4 active:opacity-80 disabled:opacity-60"
               >
@@ -557,13 +668,22 @@ function EventFormModal({ visible, initialData, submitting, onClose, onSubmit }:
           <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black/40 px-6">
             <View className="w-full rounded-3xl bg-white p-4" style={{ maxWidth: 360 }}>
               {picker === "tanggal" ? (
-                <CalendarPicker value={draft.tanggal} onSelect={(d: any) => { update("tanggal", d); setPicker(null); }} />
+                <CalendarPicker
+                  value={draft.tanggal}
+                  onSelect={(d: any) => {
+                    update("tanggal", d);
+                    setPicker(null);
+                  }}
+                />
               ) : (
-                <TimePicker 
-                  title={picker === "mulai" ? "Jam Mulai" : "Jam Selesai"} 
-                  value={picker === "mulai" ? draft.mulai : draft.selesai} 
-                  onCancel={() => setPicker(null)} 
-                  onConfirm={(v: any) => { update(picker, v); setPicker(null); }} 
+                <TimePicker
+                  title={picker === "mulai" ? "Jam Mulai" : "Jam Selesai"}
+                  value={picker === "mulai" ? draft.mulai : draft.selesai}
+                  onCancel={() => setPicker(null)}
+                  onConfirm={(v: any) => {
+                    update(picker, v);
+                    setPicker(null);
+                  }}
                 />
               )}
             </View>
@@ -592,38 +712,22 @@ export default function KegiatanFix() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handlePrimaryAction = useCallback(
-    (item: EventItem) => {
-      if (item.status === "dibuka") {
-        Alert.alert("Tutup sesi?", `Presensi "${item.nama}" akan ditutup dan kegiatan ditandai selesai.`, [
-          { text: "Batal", style: "cancel" },
-          { text: "Tutup sesi", style: "destructive", onPress: () => updateStatus(item.id, "selesai") },
-        ]);
-        return;
+  const loadEvents = useCallback(async () => {
+    try {
+      const payload = await requestApi("/activities");
+      if (!isRecord(payload) || payload.success !== true || !Array.isArray(payload.data)) {
+        throw new Error("Server tidak mengembalikan daftar kegiatan yang valid.");
       }
-
-      if (item.status === "belum") {
-        const sedangDibuka = events.find((e) => e.status === "dibuka");
-        if (sedangDibuka) {
-          Alert.alert(
-            "Masih ada sesi dibuka",
-            `Tutup sesi "${sedangDibuka.nama}" terlebih dahulu sebelum membuka sesi baru.`,
-          );
-          return;
-        }
-        updateStatus(item.id, "dibuka");
-        return;
-      }
-
-      // selesai -> buka halaman Rekap
-      router.push("/rekap_admin");
-    },
-    [events, updateStatus, router],
-  );
-
-  const handleOpenDetail = useCallback((item: EventItem) => {
-    // TODO: navigasi ke halaman detail kegiatan
-    Alert.alert(item.nama, `${item.tanggal} · ${item.jam}${item.lokasi ? `\n${item.lokasi}` : ""}`);
+      setEvents(
+        payload.data.map((event) => parseEventResponse({ success: true, data: event })),
+      );
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Gagal memuat kegiatan.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -638,12 +742,14 @@ export default function KegiatanFix() {
   /* ---------- Aksi UPDATE Status ---------- */
   const updateStatus = useCallback(async (item: EventItem, status: EventStatus) => {
     try {
-      const updatedEvent = parseEventResponse(await requestApi(
-        `/activities/${encodeURIComponent(item.id)}/status`,
-        { method: "PATCH", body: JSON.stringify({ status }) },
-      ));
+      const updatedEvent = parseEventResponse(
+        await requestApi(`/activities/${encodeURIComponent(item.id)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      );
       setEvents((previous) =>
-        previous.map((event) => event.id === updatedEvent.id ? updatedEvent : event),
+        previous.map((event) => (event.id === updatedEvent.id ? updatedEvent : event)),
       );
     } catch (error) {
       Alert.alert(
@@ -653,23 +759,32 @@ export default function KegiatanFix() {
     }
   }, []);
 
-  const handlePrimaryAction = useCallback((item: EventItem) => {
-    if (item.status === "dibuka") {
-      Alert.alert("Tutup sesi?", `Presensi "${item.nama}" akan ditutup.`, [
-        { text: "Batal", style: "cancel" },
-        { text: "Tutup sesi", style: "destructive", onPress: () => { void updateStatus(item, "selesai"); } },
-      ]);
-    } else if (item.status === "belum") {
-      const sedangDibuka = events.find((e) => e.status === "dibuka");
-      if (sedangDibuka) {
-        Alert.alert("Masih ada sesi dibuka", `Tutup sesi "${sedangDibuka.nama}" terlebih dahulu.`);
-        return;
+  const handlePrimaryAction = useCallback(
+    (item: EventItem) => {
+      if (item.status === "dibuka") {
+        Alert.alert("Tutup sesi?", `Presensi "${item.nama}" akan ditutup.`, [
+          { text: "Batal", style: "cancel" },
+          {
+            text: "Tutup sesi",
+            style: "destructive",
+            onPress: () => {
+              void updateStatus(item, "selesai");
+            },
+          },
+        ]);
+      } else if (item.status === "belum") {
+        const sedangDibuka = events.find((e) => e.status === "dibuka");
+        if (sedangDibuka) {
+          Alert.alert("Masih ada sesi dibuka", `Tutup sesi "${sedangDibuka.nama}" terlebih dahulu.`);
+          return;
+        }
+        void updateStatus(item, "dibuka");
+      } else {
+        router.push("/rekap_admin");
       }
-      void updateStatus(item, "dibuka");
-    } else {
-      router.push("/rekap_admin");
-    }
-  }, [events, updateStatus, router]);
+    },
+    [events, updateStatus, router],
+  );
 
   /* ---------- Aksi CREATE & UPDATE Data ---------- */
   const openAddModal = () => {
@@ -689,16 +804,19 @@ export default function KegiatanFix() {
         ...form,
         tanggal: toApiDate(form.tanggal),
       });
-      const updatedEvent = isEdit && selectedEvent
-        ? parseEventResponse(await requestApi(`/activities/${encodeURIComponent(selectedEvent.id)}`, {
-            method: "PUT",
-            body,
-          }))
-        : parseEventResponse(await requestApi("/activities", { method: "POST", body }));
+      const updatedEvent =
+        isEdit && selectedEvent
+          ? parseEventResponse(
+              await requestApi(`/activities/${encodeURIComponent(selectedEvent.id)}`, {
+                method: "PUT",
+                body,
+              }),
+            )
+          : parseEventResponse(await requestApi("/activities", { method: "POST", body }));
 
       setEvents((previous) =>
         isEdit
-          ? previous.map((event) => event.id === updatedEvent.id ? updatedEvent : event)
+          ? previous.map((event) => (event.id === updatedEvent.id ? updatedEvent : event))
           : [updatedEvent, ...previous],
       );
       setModalVisible(false);
@@ -746,8 +864,10 @@ export default function KegiatanFix() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#4387C0" />}
       >
         <View className="w-full self-center" style={{ maxWidth: 960 }}>
-          
-          <Pressable onPress={openAddModal} className="flex-row items-center justify-center rounded-2xl bg-[#4387C0] py-4 active:opacity-80">
+          <Pressable
+            onPress={openAddModal}
+            className="flex-row items-center justify-center rounded-2xl bg-[#4387C0] py-4 active:opacity-80"
+          >
             <Feather name="plus" size={18} color="#FFFFFF" />
             <Text className="ml-2 text-[15px] font-semibold text-white">Tambah kegiatan</Text>
           </Pressable>
@@ -765,7 +885,13 @@ export default function KegiatanFix() {
           ) : loadError ? (
             <View className="items-center rounded-3xl border border-[#E3E8F3] bg-white px-6 py-10">
               <Text className="text-center text-sm text-[#D64545]">{loadError}</Text>
-              <Pressable onPress={() => { setLoading(true); void loadEvents(); }} className="mt-4 rounded-xl bg-[#4387C0] px-5 py-2.5">
+              <Pressable
+                onPress={() => {
+                  setLoading(true);
+                  void loadEvents();
+                }}
+                className="mt-4 rounded-xl bg-[#4387C0] px-5 py-2.5"
+              >
                 <Text className="text-sm font-semibold text-white">Coba lagi</Text>
               </Pressable>
             </View>

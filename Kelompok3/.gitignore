@@ -2,6 +2,7 @@
 
 # dependencies
 node_modules/
+.venv-liveness/
 
 # Expo
 .expo/
@@ -41,6 +42,11 @@ example
 # generated native folders
 /ios
 /android
+
+# private biometric recordings and collected datasets
+/datasets/*
+!/datasets/README.md
+!/datasets/data_template.csv
 
 # internal docs
 DOCS.md

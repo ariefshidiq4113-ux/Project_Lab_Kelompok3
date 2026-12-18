@@ -22,3 +22,5 @@ Thumbs.db
 *.suo
 *.user
 .vscode/
+OAUTH_SETUP.md
+client_secret_*.json

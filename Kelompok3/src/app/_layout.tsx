@@ -1,22 +1,60 @@
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  useFonts,
+} from "@expo-google-fonts/plus-jakarta-sans";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react"; // <-- 1. Import useEffect
-import { useColorScheme } from "react-native";
+import React, { useEffect } from "react";
+import { Text, TextInput, useColorScheme } from "react-native";
 
 import "@/global.css";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
+// Kunci font scaling & paksa default font TTF aplikasi secara global
+if ((Text as any).defaultProps == null) {
+  (Text as any).defaultProps = {};
+}
+(Text as any).defaultProps.allowFontScaling = false;
+(Text as any).defaultProps.maxFontSizeMultiplier = 1;
+(Text as any).defaultProps.style = {
+  fontFamily: "PlusJakartaSans_400Regular",
+  includeFontPadding: false,
+};
+
+if ((TextInput as any).defaultProps == null) {
+  (TextInput as any).defaultProps = {};
+}
+(TextInput as any).defaultProps.allowFontScaling = false;
+(TextInput as any).defaultProps.maxFontSizeMultiplier = 1;
+(TextInput as any).defaultProps.style = {
+  fontFamily: "PlusJakartaSans_400Regular",
+  includeFontPadding: false,
+};
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+  });
 
-  // <-- 2. Tambahkan blok useEffect ini
   useEffect(() => {
-    // Sembunyikan splash screen native setelah root layout dimuat
-    SplashScreen.hideAsync();
-  }, []);
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
@@ -50,6 +88,7 @@ export default function RootLayout() {
         <Stack.Screen name="kegiatan_admin" options={{ headerShown: false }} />
         <Stack.Screen name="presensi_admin" options={{ headerShown: false }} />
         <Stack.Screen name="rekap_admin" options={{ headerShown: false }} />
+        <Stack.Screen name="profil_admin" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

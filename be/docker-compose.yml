@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    container_name: himafor-api
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3006}:${PORT:-3006}"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production

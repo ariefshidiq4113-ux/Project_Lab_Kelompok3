@@ -3,21 +3,13 @@
  * ---------------------------------------------------------------------------
  * Halaman "Rekap" (Admin) — HIMAFOR Attendance System
  *
- * Stack     : React Native (Expo) + NativeWind (Tailwind CSS)
- * Dependensi: nativewind, react-native-safe-area-context, @expo/vector-icons
- *             (sama dengan halaman sebelumnya, tanpa dependensi baru)
- *
  * Fitur:
  *  - Filter rekap: dropdown "Kegiatan" dan "Periode" (bottom-sheet picker)
- *  - Ringkasan kehadiran (Hadir / Tidak hadir / Persentase) dihitung otomatis
- *    dari filter yang dipilih
- *  - Rekap per anggota (Hadir / Tidak hadir / Persentase masing-masing anggota)
- *  - Tombol Ekspor Excel & PDF (placeholder, siap disambungkan ke service ekspor)
+ *  - Ringkasan kehadiran (Hadir / Terlambat / Tidak hadir / Persentase)
+ *  - Rekap per anggota (Hadir / Terlambat / Tidak hadir / Persentase)
+ *  - Tombol Ekspor Excel & PDF terhubung ke helper export
  *  - Scroll + pull-to-refresh, empty state saat tidak ada kegiatan di periode
- *  - Responsif: 1 kolom (HP) -> 2 kolom (tablet / layar lebar), konten dibatasi
- *    lebar maksimum dan diletakkan di tengah
- *
- * Pemakaian: <RekapFix /> sebagai screen, atau jadikan default export route.
+ *  - Responsif: 1 kolom (HP) -> 2 kolom (tablet / layar lebar)
  * ---------------------------------------------------------------------------
  */
 
@@ -29,14 +21,17 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { AppText as Text } from "@/components/app-text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { AdminTabBar } from "@/components/admin-tab-bar";
 import { HimaforHeader } from "@/components/himafor-header";
+import { API_BASE_URL } from "@/constants/api";
+import { exportRekapToExcel, exportRekapToPDF } from "@/utils/exprt-rekaap";
+import { useFocusEffect } from "expo-router";
 
 /* ============================== TYPES & DATA ============================== */
 
@@ -60,6 +55,15 @@ interface Option {
 interface MemberRecap {
   member: Member;
   hadir: number;
+  terlambat: number;
+  tidakHadir: number;
+  persen: number;
+}
+
+interface Summary {
+  totalEvents: number;
+  hadir: number;
+  terlambat: number;
   tidakHadir: number;
   persen: number;
 }
@@ -70,7 +74,6 @@ const MONTHS = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -83,9 +86,10 @@ async function requestApi(path: string): Promise<unknown> {
   });
   const payload: unknown = await response.json();
   if (!response.ok) {
-    const message = isRecord(payload) && typeof payload.message === "string"
-      ? payload.message
-      : `Permintaan gagal (${response.status}).`;
+    const message =
+      isRecord(payload) && typeof payload.message === "string"
+        ? payload.message
+        : `Permintaan gagal (${response.status}).`;
     throw new Error(message);
   }
   return payload;
@@ -145,6 +149,7 @@ function parseRecap(value: unknown): { summary: Summary; memberRecaps: MemberRec
     return {
       member: { id: entry.member.id, nama: entry.member.nama },
       hadir: entry.hadir,
+      terlambat: typeof entry.terlambat === "number" ? entry.terlambat : 0,
       tidakHadir: entry.tidakHadir,
       persen: entry.persen,
     };
@@ -152,6 +157,7 @@ function parseRecap(value: unknown): { summary: Summary; memberRecaps: MemberRec
   return {
     summary: {
       hadir: summary.hadir,
+      terlambat: typeof summary.terlambat === "number" ? summary.terlambat : 0,
       tidakHadir: summary.tidakHadir,
       persen: summary.persen,
       totalEvents: summary.totalEvents,
@@ -159,15 +165,6 @@ function parseRecap(value: unknown): { summary: Summary; memberRecaps: MemberRec
     memberRecaps,
   };
 }
-
-interface Summary {
-  totalEvents: number;
-  hadir: number;
-  tidakHadir: number;
-  persen: number;
-}
-
-/* ================================ HELPERS ================================== */
 
 /* =============================== SUB-COMPONENTS ============================ */
 
@@ -256,17 +253,19 @@ interface StatCardProps {
 
 function StatCard({ icon, iconColor, value, valueColor, label, valueSize }: StatCardProps) {
   return (
-    <View className="flex-1 rounded-2xl border border-[#E3E8F3] bg-white p-3.5">
-      <Feather name={icon} size={20} color={iconColor} />
+    <View className="flex-1 rounded-2xl border border-[#E3E8F3] bg-white p-3">
+      <Feather name={icon} size={18} color={iconColor} />
       <Text
-        className="mt-3 font-bold"
+        className="mt-2 font-bold"
         style={{ fontSize: valueSize, color: valueColor }}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
         {value}
       </Text>
-      <Text className="mt-1 text-[11px] text-[#6B7690]">{label}</Text>
+      <Text className="mt-1 text-[11px] text-[#6B7690]" numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -274,16 +273,21 @@ function StatCard({ icon, iconColor, value, valueColor, label, valueSize }: Stat
 function ExportButton({
   label,
   icon,
+  disabled,
   onPress,
 }: {
   label: string;
   icon: keyof typeof Feather.glyphMap;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      className="flex-1 flex-row items-center justify-center rounded-2xl border border-[#E3E8F3] bg-white py-4 active:bg-[#F3F6FC]"
+      disabled={disabled}
+      className={`flex-1 flex-row items-center justify-center rounded-2xl border border-[#E3E8F3] bg-white py-4 ${
+        disabled ? "opacity-60" : "active:bg-[#F3F6FC]"
+      }`}
       accessibilityRole="button"
     >
       <Feather name={icon} size={16} color="#2F63B0" />
@@ -313,6 +317,12 @@ function RecapCard({ item, valueSize }: { item: MemberRecap; valueSize: number }
           <Text className="text-[11px] text-[#6B7690]">Hadir</Text>
           <Text className="mt-1 font-bold text-[#0A0A6B]" style={{ fontSize: valueSize }}>
             {item.hadir}
+          </Text>
+        </View>
+        <View className="flex-1">
+          <Text className="text-[11px] text-[#6B7690]">Terlambat</Text>
+          <Text className="mt-1 font-bold text-[#D97706]" style={{ fontSize: valueSize }}>
+            {item.terlambat}
           </Text>
         </View>
         <View className="flex-1">
@@ -352,23 +362,23 @@ export default function RekapFix() {
   const { width } = useWindowDimensions();
 
   // ---- Responsif ----
-  // < 768  : HP      -> 1 kolom
-  // >= 768 : tablet  -> 2 kolom, konten maksimum 960px dan di tengah
   const columns = width >= 768 ? 2 : 1;
-  const statSize = width >= 768 ? 28 : width < 360 ? 20 : 24;
-  const memberValueSize = width >= 768 ? 22 : width < 360 ? 16 : 18;
+  const statSize = width >= 768 ? 26 : width < 360 ? 18 : 20;
+  const memberValueSize = width >= 768 ? 20 : width < 360 ? 15 : 17;
   const sidePadding = width >= 768 ? 24 : 20;
 
   const [periode, setPeriode] = useState<string>(ALL_PERIODS);
   const [kegiatanId, setKegiatanId] = useState<string>(ALL_EVENTS);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState<"Excel" | "PDF" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [memberRecaps, setMemberRecaps] = useState<MemberRecap[]>([]);
   const [summary, setSummary] = useState<Summary>({
     totalEvents: 0,
     hadir: 0,
+    terlambat: 0,
     tidakHadir: 0,
     persen: 0,
   });
@@ -376,7 +386,9 @@ export default function RekapFix() {
   /* ---------- Opsi filter ---------- */
 
   const periodOptions: Option[] = useMemo(() => {
-    const unique = Array.from(new Map(events.map((event) => [event.periode, event.periodeLabel])).entries());
+    const unique = Array.from(
+      new Map(events.map((event) => [event.periode, event.periodeLabel])).entries(),
+    );
     return [
       { value: ALL_PERIODS, label: "Semua periode" },
       ...unique.map(([value, label]) => ({ value, label })),
@@ -384,7 +396,7 @@ export default function RekapFix() {
   }, [events]);
 
   const eventsInPeriod = useMemo(
-    () => periode === ALL_PERIODS ? events : events.filter((event) => event.periode === periode),
+    () => (periode === ALL_PERIODS ? events : events.filter((event) => event.periode === periode)),
     [events, periode],
   );
 
@@ -446,24 +458,55 @@ export default function RekapFix() {
     }
   }, [loadEvents, loadRecap]);
 
-  useEffect(() => {
-    void Promise.resolve().then(refreshData);
-  }, [refreshData]);
+  useFocusEffect(
+  useCallback(() => {
+    void refreshData();
+  }, [refreshData]),
+);
 
   /* ---------- Aksi ---------- */
 
   const handlePeriodChange = useCallback((value: string) => {
     setPeriode(value);
-    setKegiatanId(ALL_EVENTS); // kegiatan bergantung periode, jadi direset
+    setKegiatanId(ALL_EVENTS);
   }, []);
 
   const handleExport = useCallback(
-    (type: "Excel" | "PDF") => {
-      // TODO: hubungkan dengan service ekspor (expo-file-system / expo-sharing / API backend)
-      const kegiatan = eventOptions.find((o) => o.value === kegiatanId)?.label ?? "";
-      Alert.alert(`Ekspor ${type}`, `Rekap "${kegiatan}" periode ${periode} akan diekspor ke ${type}.`);
+    async (type: "Excel" | "PDF") => {
+      if (memberRecaps.length === 0 || summary.totalEvents === 0) {
+        Alert.alert("Tidak ada data", "Belum ada data rekap untuk diekspor pada filter ini.");
+        return;
+      }
+
+      const kegiatanLabel =
+        eventOptions.find((o) => o.value === kegiatanId)?.label ?? "Semua kegiatan";
+      const periodeLabel =
+        periodOptions.find((o) => o.value === periode)?.label ?? "Semua periode";
+
+      try {
+        setExporting(type);
+        const payload = {
+          kegiatanLabel,
+          periodeLabel,
+          summary,
+          memberRecaps,
+        };
+
+        if (type === "Excel") {
+          await exportRekapToExcel(payload);
+        } else {
+          await exportRekapToPDF(payload);
+        }
+      } catch (error) {
+        Alert.alert(
+          `Ekspor ${type} gagal`,
+          error instanceof Error ? error.message : `Tidak dapat membuat file ${type}.`,
+        );
+      } finally {
+        setExporting(null);
+      }
     },
-    [eventOptions, kegiatanId, periode],
+    [eventOptions, kegiatanId, memberRecaps, periodOptions, periode, summary],
   );
 
   const handleRefresh = useCallback(() => {
@@ -491,7 +534,6 @@ export default function RekapFix() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#4387C0" />
         }
       >
-        {/* Wrapper responsif: lebar penuh di HP, maksimum 960 di layar besar */}
         <View className="w-full self-center" style={{ maxWidth: 960 }}>
           {/* Filter rekap */}
           <View className="rounded-3xl border border-[#E3E8F3] bg-white p-4">
@@ -522,69 +564,92 @@ export default function RekapFix() {
           ) : loadError ? (
             <View className="mt-5 items-center rounded-3xl border border-[#E3E8F3] bg-white px-6 py-10">
               <Text className="text-center text-sm text-[#D64545]">{loadError}</Text>
-              <Pressable onPress={() => { void refreshData(); }} className="mt-4 rounded-xl bg-[#4387C0] px-5 py-2.5">
+              <Pressable
+                onPress={() => {
+                  void refreshData();
+                }}
+                className="mt-4 rounded-xl bg-[#4387C0] px-5 py-2.5"
+              >
                 <Text className="text-sm font-semibold text-white">Coba lagi</Text>
               </Pressable>
             </View>
           ) : (
-          <>
-          {/* Ringkasan kehadiran */}
-          <Text className="mb-3 mt-6 text-lg font-bold text-[#0A0A6B]">Ringkasan kehadiran</Text>
-          <View className="flex-row gap-3">
-            <StatCard
-              icon="user-check"
-              iconColor="#2DB5A3"
-              value={`${summary.hadir}`}
-              valueColor="#0A0A6B"
-              label="Hadir"
-              valueSize={statSize}
-            />
-            <StatCard
-              icon="user-x"
-              iconColor="#C0394F"
-              value={`${summary.tidakHadir}`}
-              valueColor="#C0394F"
-              label="Tidak hadir"
-              valueSize={statSize}
-            />
-            <StatCard
-              icon="bar-chart-2"
-              iconColor="#3B82C4"
-              value={`${summary.persen}%`}
-              valueColor="#3B82C4"
-              label="Persentase"
-              valueSize={statSize}
-            />
-          </View>
+            <>
+              {/* Ringkasan kehadiran */}
+              <Text className="mb-3 mt-6 text-lg font-bold text-[#0A0A6B]">Ringkasan kehadiran</Text>
+              <View className="flex-row gap-2">
+                <StatCard
+                  icon="user-check"
+                  iconColor="#2DB5A3"
+                  value={`${summary.hadir}`}
+                  valueColor="#0A0A6B"
+                  label="Hadir"
+                  valueSize={statSize}
+                />
+                <StatCard
+                  icon="clock"
+                  iconColor="#D97706"
+                  value={`${summary.terlambat}`}
+                  valueColor="#D97706"
+                  label="Terlambat"
+                  valueSize={statSize}
+                />
+                <StatCard
+                  icon="user-x"
+                  iconColor="#C0394F"
+                  value={`${summary.tidakHadir}`}
+                  valueColor="#C0394F"
+                  label="Tidak hadir"
+                  valueSize={statSize}
+                />
+                <StatCard
+                  icon="bar-chart-2"
+                  iconColor="#3B82C4"
+                  value={`${summary.persen}%`}
+                  valueColor="#3B82C4"
+                  label="Persentase"
+                  valueSize={statSize}
+                />
+              </View>
 
-          {/* Tombol ekspor */}
-          <View className="mt-5 flex-row gap-3">
-            <ExportButton label="Ekspor Excel" icon="file-text" onPress={() => handleExport("Excel")} />
-            <ExportButton label="Ekspor PDF" icon="file" onPress={() => handleExport("PDF")} />
-          </View>
+              {/* Tombol ekspor */}
+              <View className="mt-5 flex-row gap-3">
+                <ExportButton
+                  label={exporting === "Excel" ? "Memproses..." : "Ekspor Excel"}
+                  icon="file-text"
+                  disabled={exporting !== null}
+                  onPress={() => void handleExport("Excel")}
+                />
+                <ExportButton
+                  label={exporting === "PDF" ? "Memproses..." : "Ekspor PDF"}
+                  icon="file"
+                  disabled={exporting !== null}
+                  onPress={() => void handleExport("PDF")}
+                />
+              </View>
 
-          {/* Rekap per anggota */}
-          <View className="mb-3 mt-6 flex-row items-center justify-between">
-            <Text className="text-lg font-bold text-[#0A0A6B]">Rekap per anggota</Text>
-            <Text className="text-xs text-[#6B7690]">{memberRecaps.length} anggota</Text>
-          </View>
+              {/* Rekap per anggota */}
+              <View className="mb-3 mt-6 flex-row items-center justify-between">
+                <Text className="text-lg font-bold text-[#0A0A6B]">Rekap per anggota</Text>
+                <Text className="text-xs text-[#6B7690]">{memberRecaps.length} anggota</Text>
+              </View>
 
-          {!hasData ? (
-            <EmptyState />
-          ) : (
-            <View className="-m-1.5 flex-row flex-wrap">
-              {memberRecaps.map((item) => (
-                <View
-                  key={item.member.id}
-                  className="p-1.5"
-                  style={{ width: `${100 / columns}%` }}
-                >
-                  <RecapCard item={item} valueSize={memberValueSize} />
+              {!hasData ? (
+                <EmptyState />
+              ) : (
+                <View className="-m-1.5 flex-row flex-wrap">
+                  {memberRecaps.map((item) => (
+                    <View
+                      key={item.member.id}
+                      className="p-1.5"
+                      style={{ width: `${100 / columns}%` }}
+                    >
+                      <RecapCard item={item} valueSize={memberValueSize} />
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-          )}
-          </>
+              )}
+            </>
           )}
         </View>
       </ScrollView>

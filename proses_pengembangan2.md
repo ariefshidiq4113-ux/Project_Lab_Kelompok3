@@ -230,3 +230,13 @@ https://github.com/user-attachments/assets/fd8228e1-6c30-4eee-9b58-020e2dbf2d85
 
 ### Demo APP
 - <video controls src="DEMO-1.mp4" title="Title"></video>
+
+
+### integrasi API dan CRUD
+![alt text](<Recording 2026-11-12 150055.gif>)
+
+### login via google
+![alt text](<WhatsApp Video 2026-11-27 at 9.21.52 AM.gif>)
+
+### fitur Liveness AI
+[![fitur liveness AI]](https://drive.google.com/file/d/18lkuiEy0dXhNgLz_kO2E80RKcvG0r7Ib/view?usp=drive_link)
