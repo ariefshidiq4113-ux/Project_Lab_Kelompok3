@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { AppText as Text } from '@/components/app-text';
 
+import { apiFetch } from '@/constants/api';
 import { MainScreen } from '@/components/main-screen';
 import { apiFetch } from '@/constants/api';
 import { getMember, getToken } from '@/services/auth.service';
@@ -494,6 +495,24 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  attendanceButtonDisabled: {
+    opacity: 0.5,
+  },
+  emptyCard: {
+    marginHorizontal: 20,
+    marginBottom: 12,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  emptyText: {
+    color: COLORS.muted,
+    fontSize: 13,
     textAlign: 'center',
   },
   attendanceButtonDisabled: {

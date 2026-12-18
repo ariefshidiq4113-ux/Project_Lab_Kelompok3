@@ -24,6 +24,18 @@ interface ActivityDetail {
   agenda: string;
 }
 
+import { apiFetch } from '@/constants/api';
+
+interface ActivityDetail {
+  id: string;
+  nama: string;
+  tanggal: string;
+  jam: string;
+  status: 'dibuka' | 'belum' | 'selesai';
+  lokasi: string;
+  agenda: string;
+}
+
 const COLORS = {
   navy: '#101477',
   muted: '#657797',
